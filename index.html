@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="theme-color" content="#1F4E79">
+<title>Budget Buddy · 生活费预算助手</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<div class="app">
+
+  <!-- ============ 首页：预算驾驶舱 ============ -->
+  <section class="view" data-view="home">
+    <header class="topbar">
+      <h1>Budget Buddy</h1>
+      <p class="sub" id="home-month">本月</p>
+    </header>
+
+    <div class="cards">
+      <div class="card">
+        <span class="label">月度生活费</span>
+        <strong id="stat-income">—</strong>
+      </div>
+      <div class="card">
+        <span class="label">本月累计支出</span>
+        <strong id="stat-spent">—</strong>
+      </div>
+      <div class="card highlight">
+        <span class="label">预算剩余</span>
+        <strong id="stat-remaining">—</strong>
+      </div>
+      <div class="card">
+        <span class="label">可支配金额</span>
+        <strong id="stat-disposable">—</strong>
+        <span class="hint">已扣除固定支出与应急预留</span>
+      </div>
+    </div>
+
+    <h2 class="section-title">分类预算进度</h2>
+    <ul class="progress-list" id="category-list"></ul>
+
+    <div class="risk-box" id="risk-box" hidden></div>
+
+    <a class="primary-btn" href="#/record">记一笔</a>
+  </section>
+
+  <!-- ============ 记账页 ============ -->
+  <section class="view" data-view="record">
+    <header class="topbar"><h1>记账</h1></header>
+
+    <form id="expense-form" class="form" novalidate>
+      <label>金额（元）
+        <input id="f-amount" type="number" inputmode="decimal" step="0.01" min="0.01" placeholder="例如 18">
+      </label>
+      <label>分类
+        <select id="f-category">
+          <option>餐饮</option><option>交通</option><option>购物</option>
+          <option>学习</option><option>其他</option>
+        </select>
+      </label>
+      <label>日期
+        <input id="f-date" type="date">
+      </label>
+      <label>备注（可选）
+        <input id="f-note" type="text" maxlength="30" placeholder="例如 午饭">
+      </label>
+      <p class="form-msg" id="form-msg" role="status"></p>
+      <button type="submit" class="primary-btn" id="f-submit">保存</button>
+      <button type="button" class="ghost-btn" id="f-cancel" hidden>取消编辑</button>
+    </form>
+
+    <h2 class="section-title">本月记录</h2>
+    <ul class="record-list" id="record-list"></ul>
+    <p class="empty" id="record-empty">还没有记录，记第一笔试试。</p>
+  </section>
+
+  <!-- ============ 分析页 ============ -->
+  <section class="view" data-view="analysis">
+    <header class="topbar"><h1>分析</h1></header>
+    <h2 class="section-title">分类支出与预算使用率</h2>
+    <ul class="progress-list" id="analysis-list"></ul>
+    <h2 class="section-title">月底估算</h2>
+    <div class="card" id="forecast-box"><span class="label">按目前的花法</span><strong id="forecast-text">—</strong></div>
+    <p class="hint-block">估算只按已过去天数的平均支出推算，单笔大额消费会让估算偏高，仅供参考。</p>
+  </section>
+
+  <!-- ============ 设置页 ============ -->
+  <section class="view" data-view="settings">
+    <header class="topbar"><h1>设置</h1></header>
+    <form id="settings-form" class="form" novalidate>
+      <label>月度生活费<input id="s-income" type="number" step="1" min="0"></label>
+      <label>尚未支付的固定支出<input id="s-fixed" type="number" step="1" min="0"></label>
+      <label>应急预留<input id="s-reserve" type="number" step="1" min="0"></label>
+      <label>分类提醒阈值（%）<input id="s-threshold" type="number" step="1" min="1" max="100"></label>
+      <fieldset>
+        <legend>分类预算</legend>
+        <label>餐饮<input id="s-limit-餐饮" type="number" step="1" min="0"></label>
+        <label>交通<input id="s-limit-交通" type="number" step="1" min="0"></label>
+        <label>购物<input id="s-limit-购物" type="number" step="1" min="0"></label>
+        <label>学习<input id="s-limit-学习" type="number" step="1" min="0"></label>
+        <label>其他<input id="s-limit-其他" type="number" step="1" min="0"></label>
+      </fieldset>
+      <p class="form-msg" id="settings-msg" role="status"></p>
+      <button type="submit" class="primary-btn">保存设置</button>
+      <button type="button" class="ghost-btn" id="s-reset">重置演示数据</button>
+    </form>
+  </section>
+
+  <!-- ============ 底部导航 ============ -->
+  <nav class="tabbar">
+    <a href="#/home" data-tab="home"><span>首页</span></a>
+    <a href="#/record" data-tab="record"><span>记账</span></a>
+    <a href="#/analysis" data-tab="analysis"><span>分析</span></a>
+    <a href="#/settings" data-tab="settings"><span>设置</span></a>
+  </nav>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+</div>
+
+<!-- 按依赖顺序加载：storage → expenses → budget → app -->
+<script src="js/storage.js"></script>
+<script src="js/expenses.js"></script>
+<script src="js/budget.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

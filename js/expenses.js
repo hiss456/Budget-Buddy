@@ -1,0 +1,113 @@
+/* ============================================================
+ * expenses.js —— 消费记录模块（纯函数，不碰 DOM）
+ * 负责人：成员 B
+ * 所有函数都不修改传入的数组，而是返回新数组。
+ * ============================================================ */
+(function (global) {
+  "use strict";
+
+  var CATEGORIES = ["餐饮", "交通", "购物", "学习", "其他"];
+  var MAX_AMOUNT = 100000;
+
+  function pad(n) {
+    return n < 10 ? "0" + n : String(n);
+  }
+
+  /** 把任意输入整理成合法记录；不合法就抛出带中文原因的 Error */
+  function normalize(input, today) {
+    var amount = Number(input.amount);
+    if (!isFinite(amount)) throw new Error("金额必须是数字");
+    if (amount <= 0) throw new Error("金额必须大于 0");
+    if (amount > MAX_AMOUNT) throw new Error("金额超出合理范围（上限 " + MAX_AMOUNT + "）");
+    if (Math.round(amount * 100) !== amount * 100) throw new Error("金额最多两位小数");
+
+    var category = String(input.category || "");
+    if (CATEGORIES.indexOf(category) === -1) throw new Error("请选择一个分类");
+
+    var date = String(input.date || "");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error("日期格式应为 YYYY-MM-DD");
+    var d = new Date(date + "T00:00:00");
+    if (isNaN(d.getTime())) throw new Error("日期不合法");
+    if (d.getTime() > (today || new Date()).getTime() + 24 * 3600 * 1000) {
+      throw new Error("日期不能是未来");
+    }
+
+    return {
+      amount: Math.round(amount * 100) / 100,
+      category: category,
+      date: date,
+      note: String(input.note || "").trim().slice(0, 30)
+    };
+  }
+
+  function newId() {
+    return "exp_" + Date.now() + "_" + Math.floor(Math.random() * 1000);
+  }
+
+  var Expenses = {
+    CATEGORIES: CATEGORIES,
+    MAX_AMOUNT: MAX_AMOUNT,
+
+    /** 新增一条记录，返回新数组 */
+    add: function (list, input, today) {
+      var record = normalize(input, today);
+      record.id = newId();
+      return [record].concat(list);
+    },
+
+    /** 按 id 更新，返回新数组；id 不存在则抛错 */
+    update: function (list, id, input, today) {
+      var found = false;
+      var next = list.map(function (item) {
+        if (item.id !== id) return item;
+        found = true;
+        var record = normalize(input, today);
+        record.id = id;
+        return record;
+      });
+      if (!found) throw new Error("要修改的记录不存在");
+      return next;
+    },
+
+    /** 按 id 删除，返回新数组 */
+    remove: function (list, id) {
+      return list.filter(function (item) {
+        return item.id !== id;
+      });
+    },
+
+    /** 只取某年某月的记录（month 从 1 开始） */
+    filterByMonth: function (list, year, month) {
+      var prefix = year + "-" + pad(month);
+      return list.filter(function (item) {
+        return item.date.slice(0, 7) === prefix;
+      });
+    },
+
+    /** 某年某月按分类汇总：{ 餐饮: 123.5, ... } */
+    summarize: function (list, year, month) {
+      var result = {};
+      CATEGORIES.forEach(function (name) { result[name] = 0; });
+      Expenses.filterByMonth(list, year, month).forEach(function (item) {
+        if (result[item.category] === undefined) result[item.category] = 0;
+        result[item.category] += item.amount;
+      });
+      return result;
+    },
+
+    /** 合计金额 */
+    total: function (list) {
+      return list.reduce(function (sum, item) { return sum + item.amount; }, 0);
+    },
+
+    /** 按日期倒序排列（首页和分析页展示用） */
+    sortByDateDesc: function (list) {
+      return list.slice().sort(function (a, b) {
+        if (a.date === b.date) return String(b.id).localeCompare(String(a.id));
+        return a.date < b.date ? 1 : -1;
+      });
+    }
+  };
+
+  global.Expenses = Expenses;
+})(window);
