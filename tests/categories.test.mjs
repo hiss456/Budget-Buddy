@@ -98,7 +98,35 @@ const overRisk = overRisks.filter((r) => r.level === "over" && r.text.indexOf("�
 ok(overSummary.remaining < 0, "超支场景成立");
 ok(overRisk && /生活费 1500\.00/.test(overRisk.text), "超支文案里的生活费是 1500.00，实得：" + (overRisk || {}).text);
 
-// 7. 删除仍有记录的分类：计数正确
+// 7. 月底估算：额外字段、一次性大额提示、超前预警
+ok(summary.monthlyIncome === 1500 && summary.maxExpense === 85, "汇总里带生活费与本月最大单笔");
+
+const f1 = Budget.calcForecast(summary);
+ok(f1.ok && f1.projected === 112.24, "预计 105 元 / 29 天 × 31 天 = 112.24，实得 " + f1.projected);
+ok(!f1.largeExpense, "85 元不算大额，不做额外提示");
+
+const bigRecords = records.concat([{ id: "pc", amount: 3000, category: "猫", date: "2026-10-10", note: "电脑" }]);
+const bigSummary = Budget.calcSummary(settings, bigRecords, today);
+const f2 = Budget.calcForecast(bigSummary);
+ok(f2.largeExpense === 3000, "3000 元被识别为大额支出");
+ok(f2.projectedWithoutLarge === 112.24, "剔除大额后按其余 105 元推算，实得 " + f2.projectedWithoutLarge);
+
+const day5 = new Date("2026-10-05T10:00:00");
+const leanSettings = {
+  monthlyIncome: 1000, unpaidFixedExpenses: 0, reserve: 0, alertThreshold: 80,
+  categories: [{ name: "餐饮", limit: 0 }],
+};
+const leanSummary = Budget.calcSummary(leanSettings, [{ id: "x", amount: 400, category: "餐饮", date: "2026-10-02", note: "" }], day5);
+const leanRisks = Budget.calcRisk(leanSummary, [], 80);
+const forecastRisk = leanRisks.filter((r) => r.text.indexOf("月底预计花") !== -1)[0];
+ok(!!forecastRisk && /月底预计花 2480\.00 元，超出生活费 1480\.00 元/.test(forecastRisk.text),
+  "按速度会超支时给出超前预警，实得：" + (forecastRisk || {}).text);
+
+const overLean = Budget.calcSummary(leanSettings, [{ id: "y", amount: 1200, category: "餐饮", date: "2026-10-02", note: "" }], day5);
+const overLeanRisks = Budget.calcRisk(overLean, [], 80);
+ok(!overLeanRisks.some((r) => r.text.indexOf("月底预计花") !== -1), "已经超支时不再叠加超前预警");
+
+// 8. 删除仍有记录的分类：计数正确
 ok(Expenses.countByCategory(records, "餐饮") === 1, "分类记录计数");
 ok(Expenses.countByCategory(records, "旅游") === 0, "无记录分类计数为 0");
 
@@ -106,4 +134,4 @@ if (fails.length) {
   console.log("FAIL:\n- " + fails.join("\n- "));
   process.exit(1);
 }
-console.log("ALL PASS (" + 20 + " assertions)");
+console.log("ALL PASS (" + 27 + " assertions)");

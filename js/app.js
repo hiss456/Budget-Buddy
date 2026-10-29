@@ -155,6 +155,17 @@
     $("forecast-text").textContent = forecast.ok
       ? money(forecast.projected) + "（还会花掉 " + money(forecast.rest) + "）"
       : forecast.reason;
+
+    var note = $("forecast-note");
+    if (forecast.ok && forecast.largeExpense) {
+      note.hidden = false;
+      note.textContent = "本月有一笔 " + money(forecast.largeExpense) +
+        " 元的大额支出，估算会被它拉高；不含这一笔约 " +
+        money(forecast.projectedWithoutLarge) + " 元。";
+    } else {
+      note.hidden = true;
+      note.textContent = "";
+    }
   }
 
   /* ---------------- 渲染：设置页 ---------------- */

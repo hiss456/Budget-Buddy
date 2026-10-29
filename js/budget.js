@@ -30,11 +30,18 @@
       var disposable = round2(
         settings.monthlyIncome - totalSpent - settings.unpaidFixedExpenses - settings.reserve
       );
+      // 本月最大的单笔支出，用于判断“一次性大额”会不会把月底估算拉偏
+      var maxExpense = 0;
+      list.forEach(function (e) {
+        if (e.amount > maxExpense) maxExpense = e.amount;
+      });
 
       return {
         totalSpent: totalSpent,
         remaining: remaining,
         disposable: disposable,
+        monthlyIncome: settings.monthlyIncome,
+        maxExpense: round2(maxExpense),
         daysElapsed: today.getDate(),
         daysInMonth: daysInMonth(year, month),
         monthLabel: year + " 年 " + month + " 月",
@@ -77,12 +84,20 @@
         return { ok: false, reason: "刚过月初（不足 3 天），数据太少，暂不估算" };
       }
       var projected = round2(summary.totalSpent / summary.daysElapsed * summary.daysInMonth);
-      return {
+      var out = {
         ok: true,
         projected: projected,
         rest: round2(projected - summary.totalSpent),
         reason: "按已过去 " + summary.daysElapsed + " 天的平均支出推算"
       };
+      // 一笔大额支出会按天摊平，把估算整体拉高：标注出来，并给出剔除后的参考值
+      var max = summary.maxExpense || 0;
+      if (summary.count > 1 && max >= 200 && max >= summary.totalSpent * 0.3) {
+        var without = summary.totalSpent - max;
+        out.largeExpense = round2(max);
+        out.projectedWithoutLarge = round2(without / summary.daysElapsed * summary.daysInMonth);
+      }
+      return out;
     },
 
     /** 风险提示：每条都说清依据，不靠“危险”两个字 */
@@ -99,6 +114,17 @@
           level: "warn",
           text: "可支配金额为负：扣掉固定支出和应急预留后还差 " +
                 Math.abs(summary.disposable).toFixed(2) + " 元"
+        });
+      }
+      // 超前预警：还没超支，但按现在的速度月底撑不住
+      var forecast = Budget.calcForecast(summary);
+      var income = summary.monthlyIncome || 0;
+      if (summary.remaining >= 0 && forecast.ok && income > 0 && forecast.projected > income) {
+        risks.push({
+          level: "warn",
+          text: "按已过去 " + summary.daysElapsed + " 天的平均支出推算，月底预计花 " +
+                forecast.projected.toFixed(2) + " 元，超出生活费 " +
+                (forecast.projected - income).toFixed(2) + " 元"
         });
       }
       categoryList.forEach(function (cat) {
