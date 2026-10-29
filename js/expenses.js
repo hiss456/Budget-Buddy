@@ -8,6 +8,10 @@
 
   var CATEGORIES = ["餐饮", "交通", "购物", "学习", "其他"];
   var MAX_AMOUNT = 100000;
+  var MAX_NAME_LENGTH = 8;
+
+  // 允许使用的分类名由 app.js 在每次读取设置后同步进来（分类可自定义）
+  var allowedCategories = CATEGORIES.slice();
 
   function pad(n) {
     return n < 10 ? "0" + n : String(n);
@@ -19,15 +23,25 @@
     if (!isFinite(amount)) throw new Error("金额必须是数字");
     if (amount <= 0) throw new Error("金额必须大于 0");
     if (amount > MAX_AMOUNT) throw new Error("金额超出合理范围（上限 " + MAX_AMOUNT + "）");
-    if (Math.round(amount * 100) !== amount * 100) throw new Error("金额最多两位小数");
+    // 浮点误差：18.99 * 100 = 1898.9999999999998，必须用容差判断
+    if (Math.abs(Math.round(amount * 100) - amount * 100) > 1e-6) throw new Error("金额最多两位小数");
 
-    var category = String(input.category || "");
-    if (CATEGORIES.indexOf(category) === -1) throw new Error("请选择一个分类");
+    var category = String(input.category == null ? "" : input.category).trim().slice(0, MAX_NAME_LENGTH);
+    if (!category) throw new Error("请选择一个分类");
+    if (allowedCategories.length && allowedCategories.indexOf(category) === -1) {
+      throw new Error("请选择一个已有分类（" + allowedCategories.join(" / ") + "）");
+    }
 
     var date = String(input.date || "");
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error("日期格式应为 YYYY-MM-DD");
     var d = new Date(date + "T00:00:00");
     if (isNaN(d.getTime())) throw new Error("日期不合法");
+    // 回读年月日，拦住 2026-02-31 这类会被 Date 自动滚到下个月的日期
+    if (d.getFullYear() !== Number(date.slice(0, 4)) ||
+        d.getMonth() + 1 !== Number(date.slice(5, 7)) ||
+        d.getDate() !== Number(date.slice(8, 10))) {
+      throw new Error("这一天不存在，请检查日期");
+    }
     if (d.getTime() > (today || new Date()).getTime() + 24 * 3600 * 1000) {
       throw new Error("日期不能是未来");
     }
@@ -47,6 +61,40 @@
   var Expenses = {
     CATEGORIES: CATEGORIES,
     MAX_AMOUNT: MAX_AMOUNT,
+
+    /** 同步当前可用的分类名（分类可自定义，设置变动后必须调用） */
+    setCategories: function (names) {
+      var clean = (names || []).map(function (name) {
+        return String(name == null ? "" : name).trim();
+      }).filter(function (name) {
+        return name.length > 0;
+      });
+      allowedCategories = clean;
+    },
+
+    /** 取当前可用的分类名（副本，防止外部改到内部状态） */
+    categories: function () {
+      return allowedCategories.slice();
+    },
+
+    /** 某分类下是否还有记录（任意月份都算），用于拦截“删除仍有记录的分类” */
+    countByCategory: function (list, name) {
+      return list.filter(function (item) { return item.category === name; }).length;
+    },
+
+    /** 分类改名：把历史记录里的旧名字一起改掉，返回新数组 */
+    renameCategory: function (list, from, to) {
+      return list.map(function (item) {
+        if (item.category !== from) return item;
+        return {
+          id: item.id,
+          amount: item.amount,
+          category: to,
+          date: item.date,
+          note: item.note
+        };
+      });
+    },
 
     /** 新增一条记录，返回新数组 */
     add: function (list, input, today) {
@@ -84,10 +132,10 @@
       });
     },
 
-    /** 某年某月按分类汇总：{ 餐饮: 123.5, ... } */
+    /** 某年某月按分类汇总：{ 餐饮: 123.5, ... }；没预算的旧分类也会出现在结果里 */
     summarize: function (list, year, month) {
       var result = {};
-      CATEGORIES.forEach(function (name) { result[name] = 0; });
+      allowedCategories.forEach(function (name) { result[name] = 0; });
       Expenses.filterByMonth(list, year, month).forEach(function (item) {
         if (result[item.category] === undefined) result[item.category] = 0;
         result[item.category] += item.amount;

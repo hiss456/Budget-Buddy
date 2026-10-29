@@ -13,18 +13,25 @@
     version: "budgetBuddy.schemaVersion"
   };
 
+  // 分类可自定义：数组顺序即界面顺序，"其他" 作为兜底分类不可删除
+  var DEFAULT_CATEGORIES = [
+    { name: "餐饮", limit: 700 },
+    { name: "交通", limit: 100 },
+    { name: "购物", limit: 300 },
+    { name: "学习", limit: 200 },
+    { name: "其他", limit: 200 }
+  ];
+
+  var FALLBACK_CATEGORY = "其他";
+  var MAX_CATEGORIES = 10;
+  var MAX_NAME_LENGTH = 8;
+
   var DEFAULT_SETTINGS = {
     monthlyIncome: 1500,
     unpaidFixedExpenses: 200,
     reserve: 100,
     alertThreshold: 80,
-    categoryLimits: {
-      "餐饮": 700,
-      "交通": 100,
-      "购物": 300,
-      "学习": 200,
-      "其他": 200
-    }
+    categories: DEFAULT_CATEGORIES
   };
 
   function clone(obj) {
@@ -54,9 +61,50 @@
     }
   }
 
+  /**
+   * 把存下来的分类整理成干净数组：
+   * - 新格式 categories: [{ name, limit }]
+   * - 旧格式 categoryLimits: { 餐饮: 700 }（第一版数据，自动迁移）
+   * 名字去空白、去重、限长；数量上限 MAX_CATEGORIES；"其他" 作为兜底分类始终保留。
+   */
+  function sanitizeCategories(list, legacyLimits) {
+    var result = [];
+    var seen = {};
+
+    function push(name, limit) {
+      var clean = String(name == null ? "" : name).trim().slice(0, MAX_NAME_LENGTH);
+      if (!clean || seen[clean]) return;
+      seen[clean] = true;
+      result.push({ name: clean, limit: typeof limit === "number" && limit >= 0 ? limit : 0 });
+    }
+
+    if (Array.isArray(list)) {
+      list.forEach(function (item) {
+        if (item && typeof item === "object") push(item.name, item.limit);
+      });
+    } else if (legacyLimits && typeof legacyLimits === "object") {
+      Object.keys(legacyLimits).forEach(function (name) {
+        push(name, legacyLimits[name]);
+      });
+    }
+
+    if (result.length === 0) {
+      return clone(DEFAULT_CATEGORIES);
+    }
+    if (!seen[FALLBACK_CATEGORY]) {
+      result.push({ name: FALLBACK_CATEGORY, limit: 0 });
+    }
+    return result.slice(0, MAX_CATEGORIES);
+  }
+
   var Storage = {
     KEYS: KEYS,
     DEFAULT_SETTINGS: DEFAULT_SETTINGS,
+    DEFAULT_CATEGORIES: DEFAULT_CATEGORIES,
+    FALLBACK_CATEGORY: FALLBACK_CATEGORY,
+    MAX_CATEGORIES: MAX_CATEGORIES,
+    MAX_NAME_LENGTH: MAX_NAME_LENGTH,
+    sanitizeCategories: sanitizeCategories,
 
     /** 读取预算配置；字段缺失时用默认值补齐，避免旧数据把页面搞崩 */
     loadSettings: function () {
@@ -68,12 +116,7 @@
       if (typeof saved.unpaidFixedExpenses === "number") cfg.unpaidFixedExpenses = saved.unpaidFixedExpenses;
       if (typeof saved.reserve === "number") cfg.reserve = saved.reserve;
       if (typeof saved.alertThreshold === "number") cfg.alertThreshold = saved.alertThreshold;
-      if (saved.categoryLimits && typeof saved.categoryLimits === "object") {
-        Object.keys(cfg.categoryLimits).forEach(function (name) {
-          var limit = saved.categoryLimits[name];
-          if (typeof limit === "number") cfg.categoryLimits[name] = limit;
-        });
-      }
+      cfg.categories = sanitizeCategories(saved.categories, saved.categoryLimits);
       return cfg;
     },
 

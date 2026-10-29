@@ -45,6 +45,28 @@
   function reload() {
     state.settings = global.Storage.loadSettings();
     state.expenses = global.Storage.loadExpenses();
+    // 分类可以自定义：每次读完设置就把当前分类名同步给校验层
+    global.Expenses.setCategories(categoryNames());
+  }
+
+  function categoryNames() {
+    return (state.settings.categories || []).map(function (cat) { return cat.name; });
+  }
+
+  /** 记账页的分类下拉：永远按设置里的分类重建，不要写死在 HTML 里 */
+  function fillCategorySelect(keep) {
+    var select = $("f-category");
+    var wanted = keep || select.value;
+    select.innerHTML = "";
+    categoryNames().forEach(function (name) {
+      var option = document.createElement("option");
+      option.value = name;
+      option.textContent = name;
+      select.appendChild(option);
+    });
+    if (wanted && categoryNames().indexOf(wanted) !== -1) {
+      select.value = wanted;
+    }
   }
 
   /* ---------------- 渲染：首页 ---------------- */
@@ -136,16 +158,34 @@
   }
 
   /* ---------------- 渲染：设置页 ---------------- */
+  function categoryRow(name, limit, saved) {
+    var row = document.createElement("div");
+    row.className = "limit-row";
+    if (saved) row.setAttribute("data-old", name);
+    row.innerHTML =
+      '<input class="cat-name" type="text" maxlength="' + global.Storage.MAX_NAME_LENGTH +
+      '" value="' + escapeHtml(name) + '" aria-label="分类名称" placeholder="分类名">' +
+      '<input class="cat-limit" type="number" step="1" min="0" value="' + limit +
+      '" aria-label="这个分类的预算" placeholder="预算">' +
+      '<button type="button" class="row-del" aria-label="删除分类 ' + escapeHtml(name) + '"' +
+      (name === global.Storage.FALLBACK_CATEGORY ? ' disabled title="兜底分类不能删除"' : "") +
+      ">删除</button>";
+    return row;
+  }
+
   function renderSettings() {
     var s = state.settings;
     $("s-income").value = s.monthlyIncome;
     $("s-fixed").value = s.unpaidFixedExpenses;
     $("s-reserve").value = s.reserve;
     $("s-threshold").value = s.alertThreshold;
-    Object.keys(s.categoryLimits).forEach(function (name) {
-      var input = document.getElementById("s-limit-" + name);
-      if (input) input.value = s.categoryLimits[name];
+
+    var list = $("limit-list");
+    list.innerHTML = "";
+    (s.categories || []).forEach(function (cat) {
+      list.appendChild(categoryRow(cat.name, cat.limit, true));
     });
+    $("settings-msg").textContent = "";
   }
 
   var RENDER = {
@@ -235,6 +275,15 @@
 
     state.editingId = id;
     $("f-amount").value = record.amount;
+    // 旧数据里的分类可能已经被改名或删掉：临时补一个选项，避免把分类悄悄换成别的
+    if (!Array.prototype.some.call($("f-category").options, function (o) { return o.value === record.category; })) {
+      var extra = document.createElement("option");
+      extra.value = record.category;
+      extra.textContent = record.category + "（不在当前分类里）";
+      $("f-category").appendChild(extra);
+      // 只在这一笔的编辑过程中放行这个旧分类，避免校验直接把它判成非法
+      global.Expenses.setCategories(categoryNames().concat([record.category]));
+    }
     $("f-category").value = record.category;
     $("f-date").value = record.date;
     $("f-note").value = record.note || "";
@@ -244,10 +293,49 @@
     global.scrollTo(0, 0);
   }
 
+  /* ---------------- 分类增删改 ---------------- */
+  function onAddCategory() {
+    var list = $("limit-list");
+    if (list.children.length >= global.Storage.MAX_CATEGORIES) {
+      $("settings-msg").textContent = "最多 " + global.Storage.MAX_CATEGORIES + " 个分类，先删掉不用的";
+      return;
+    }
+    var row = categoryRow("", 0, false);
+    list.appendChild(row);
+    row.querySelector(".cat-name").focus();
+  }
+
+  function onLimitListClick(event) {
+    var btn = event.target.closest("button.row-del");
+    if (!btn || btn.disabled) return;
+    var row = btn.closest(".limit-row");
+    var name = row.getAttribute("data-old") || row.querySelector(".cat-name").value.trim();
+    var msg = $("settings-msg");
+    msg.classList.remove("ok");
+
+    if (name === global.Storage.FALLBACK_CATEGORY) {
+      msg.textContent = "“" + name + "”是兜底分类，不能删除";
+      return;
+    }
+    // 有历史记录的已存分类不允许直接删，否则那些记录会变成“无分类”
+    var used = name && row.getAttribute("data-old")
+      ? global.Expenses.countByCategory(state.expenses, name)
+      : 0;
+    if (used > 0) {
+      msg.textContent = "“" + name + "”下还有 " + used + " 笔记录：把它们改到别的分类，或者直接改这个名字（改名会同步历史记录）";
+      return;
+    }
+    row.parentNode.removeChild(row);
+    msg.textContent = "已移除“" + name + "”，点“保存设置”后生效";
+    msg.classList.add("ok");
+  }
+
   /* ---------------- 表单：设置 ---------------- */
   function onSettingsSubmit(event) {
     event.preventDefault();
     var msg = $("settings-msg");
+    msg.classList.remove("ok");
+
     var numbers = {
       monthlyIncome: Number($("s-income").value),
       unpaidFixedExpenses: Number($("s-fixed").value),
@@ -264,17 +352,76 @@
     }
     numbers.alertThreshold = Math.min(100, Math.max(1, Math.round(numbers.alertThreshold)));
 
-    var categoryLimits = {};
-    var invalidCategory = false;
-    global.Expenses.CATEGORIES.forEach(function (name) {
-      var input = document.getElementById("s-limit-" + name);
-      var value = Number(input ? input.value : 0);
-      if (!isFinite(value) || value < 0) invalidCategory = true;
-      categoryLimits[name] = isFinite(value) && value >= 0 ? value : 0;
-    });
-    if (invalidCategory) {
-      msg.textContent = "分类预算必须是不小于 0 的数字（不确定就填 0）";
+    // 读回分类行：名称、预算、以及“旧名字”用于同步历史记录
+    var rows = Array.prototype.slice.call(document.querySelectorAll("#limit-list .limit-row"));
+    if (rows.length > global.Storage.MAX_CATEGORIES) {
+      msg.textContent = "最多 " + global.Storage.MAX_CATEGORIES + " 个分类";
       return;
+    }
+
+    var categories = [];
+    var renames = [];
+    var seen = {};
+    var problem = "";
+
+    rows.forEach(function (row) {
+      if (problem) return;
+      var nameInput = row.querySelector(".cat-name");
+      var limitInput = row.querySelector(".cat-limit");
+      var name = nameInput.value.trim();
+      var limit = Number(limitInput.value === "" ? 0 : limitInput.value);
+      var old = row.getAttribute("data-old");
+
+      if (!name) {
+        problem = "分类名称不能为空（不用的分类直接删掉）";
+        return;
+      }
+      if (name.length > global.Storage.MAX_NAME_LENGTH) {
+        problem = "分类名称最多 " + global.Storage.MAX_NAME_LENGTH + " 个字";
+        return;
+      }
+      if (seen[name]) {
+        problem = "分类名称不能重复：“" + name + "”出现了两次";
+        return;
+      }
+      if (!isFinite(limit) || limit < 0) {
+        problem = "分类预算必须是不小于 0 的数字（不确定就填 0）";
+        return;
+      }
+      seen[name] = true;
+      categories.push({ name: name, limit: limit });
+      if (old && old !== name) renames.push({ from: old, to: name });
+    });
+
+    if (problem) {
+      msg.textContent = problem;
+      return;
+    }
+    if (categories.length === 0) {
+      msg.textContent = "至少保留一个分类";
+      return;
+    }
+
+    // 两个分类互换名字时，先后改名会把记录改乱，直接拦住
+    var swapped = renames.some(function (a) {
+      return renames.some(function (b) { return b.from === a.to && b.to === a.from; });
+    });
+    if (swapped) {
+      msg.textContent = "两个分类互换了名字：请先把其中一个改成临时名字并保存，再改另一个";
+      return;
+    }
+
+    // 改名要连带把历史记录里的旧分类名改掉，否则那些记录会失去分类
+    if (renames.length) {
+      var next = state.expenses;
+      renames.forEach(function (map) {
+        next = global.Expenses.renameCategory(next, map.from, map.to);
+      });
+      if (!global.Storage.saveExpenses(next)) {
+        msg.textContent = "写入本地存储失败，请检查浏览器是否禁用了存储";
+        return;
+      }
+      state.expenses = next;
     }
 
     state.settings = {
@@ -282,17 +429,24 @@
       unpaidFixedExpenses: numbers.unpaidFixedExpenses,
       reserve: numbers.reserve,
       alertThreshold: numbers.alertThreshold,
-      categoryLimits: categoryLimits
+      categories: categories
     };
 
     if (!global.Storage.saveSettings(state.settings)) {
       msg.textContent = "写入本地存储失败，请检查浏览器是否禁用了存储";
       return;
     }
-    msg.textContent = "已保存";
-    msg.classList.add("ok");
+
+    global.Expenses.setCategories(categoryNames());
+    fillCategorySelect();
+    renderSettings();
     renderHome();
     renderAnalysis();
+    renderRecord();
+    msg.textContent = renames.length
+      ? "已保存，并把 " + renames.length + " 个分类的历史记录一起改名"
+      : "已保存";
+    msg.classList.add("ok");
     toast("设置已保存", true);
   }
 
@@ -305,16 +459,20 @@
   /* ---------------- 启动 ---------------- */
   function init() {
     reload();
+    fillCategorySelect();
     resetExpenseForm();
 
     $("expense-form").addEventListener("submit", onSubmitExpense);
     $("f-cancel").addEventListener("click", resetExpenseForm);
     $("record-list").addEventListener("click", onRecordListClick);
     $("settings-form").addEventListener("submit", onSettingsSubmit);
+    $("add-category").addEventListener("click", onAddCategory);
+    $("limit-list").addEventListener("click", onLimitListClick);
     $("s-reset").addEventListener("click", function () {
       if (!global.confirm("用演示数据覆盖当前的预算和记录？")) return;
       global.Storage.reset();
       reload();
+      fillCategorySelect();
       resetExpenseForm();
       route();
       toast("已恢复演示数据", true);

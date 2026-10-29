@@ -42,7 +42,7 @@
       };
     },
 
-    /** 每个分类的限额、已花、使用率和状态 */
+    /** 每个分类的限额、已花、使用率和状态；分类来自 settings.categories（可自定义） */
     calcCategory: function (settings, expenses, today) {
       today = today || new Date();
       var year = today.getFullYear();
@@ -50,8 +50,9 @@
       var spentMap = global.Expenses.summarize(expenses, year, month);
       var threshold = settings.alertThreshold;
 
-      return Object.keys(settings.categoryLimits).map(function (name) {
-        var limit = settings.categoryLimits[name];
+      return (settings.categories || []).map(function (cat) {
+        var name = cat.name;
+        var limit = Number(cat.limit) || 0;
         var spent = round2(spentMap[name] || 0);
         var rate = limit > 0 ? spent / limit : 0;
         var status = "ok";
@@ -91,7 +92,7 @@
         risks.push({
           level: "over",
           text: "本月已超支 " + Math.abs(summary.remaining).toFixed(2) + " 元（支出 " +
-                summary.totalSpent.toFixed(2) + " / 生活费 " + (summary.totalSpent - summary.remaining).toFixed(2) + "）"
+                summary.totalSpent.toFixed(2) + " / 生活费 " + (summary.totalSpent + summary.remaining).toFixed(2) + "）"
         });
       } else if (summary.disposable < 0) {
         risks.push({

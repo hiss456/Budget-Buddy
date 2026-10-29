@@ -139,6 +139,37 @@ html, body {
 .form-msg { min-height: 20px; margin: 0; font-size: 13px; color: var(--danger); }
 .form-msg.ok { color: var(--ok); }
 
+/* ---------- 分类管理（可自定义分类） ---------- */
+.limit-fieldset .field-note {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--gray-600);
+}
+.limit-list { display: flex; flex-direction: column; gap: 8px; }
+.limit-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 96px 64px;
+  gap: 8px;
+  align-items: center;
+}
+.limit-row .cat-name, .limit-row .cat-limit { width: 100%; }
+.limit-row .row-del {
+  min-height: 44px;
+  border: 1px solid var(--gray-200);
+  border-radius: 8px;
+  background: var(--white);
+  color: var(--danger);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.limit-row .row-del:disabled {
+  color: var(--gray-400, #aaa);
+  cursor: not-allowed;
+}
+.ghost-btn.small { padding: 8px; font-size: 13px; }
+
 .primary-btn {
   display: block;
   width: 100%;

@@ -56,8 +56,7 @@
       </label>
       <label>分类
         <select id="f-category">
-          <option>餐饮</option><option>交通</option><option>购物</option>
-          <option>学习</option><option>其他</option>
+          <option>餐饮</option>
         </select>
       </label>
       <label>日期
@@ -94,13 +93,11 @@
       <label>尚未支付的固定支出<input id="s-fixed" type="number" step="1" min="0"></label>
       <label>应急预留<input id="s-reserve" type="number" step="1" min="0"></label>
       <label>分类提醒阈值（%）<input id="s-threshold" type="number" step="1" min="1" max="100"></label>
-      <fieldset>
-        <legend>分类预算</legend>
-        <label>餐饮<input id="s-limit-餐饮" type="number" step="1" min="0"></label>
-        <label>交通<input id="s-limit-交通" type="number" step="1" min="0"></label>
-        <label>购物<input id="s-limit-购物" type="number" step="1" min="0"></label>
-        <label>学习<input id="s-limit-学习" type="number" step="1" min="0"></label>
-        <label>其他<input id="s-limit-其他" type="number" step="1" min="0"></label>
+      <fieldset class="limit-fieldset">
+        <legend>分类与分类预算</legend>
+        <p class="field-note">分类可以自己增删改；“其他”是兜底分类，不能删除。删掉仍有记录的分类会被拦住。</p>
+        <div id="limit-list" class="limit-list"></div>
+        <button type="button" class="ghost-btn small" id="add-category">+ 新增分类</button>
       </fieldset>
       <p class="form-msg" id="settings-msg" role="status"></p>
       <button type="submit" class="primary-btn">保存设置</button>
