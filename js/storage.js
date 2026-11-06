@@ -13,17 +13,20 @@
     version: "budgetBuddy.schemaVersion"
   };
 
-  // 分类可自定义：数组顺序即界面顺序，"其他" 作为兜底分类不可删除
+  // "其他" 与 "一次性" 为固定分类；一次性支出只在预测时不参与日均放大。
   var DEFAULT_CATEGORIES = [
     { name: "餐饮", limit: 700 },
     { name: "交通", limit: 100 },
     { name: "购物", limit: 300 },
     { name: "学习", limit: 200 },
-    { name: "其他", limit: 200 }
+    { name: "其他", limit: 200 },
+    { name: "一次性", limit: 0 }
   ];
 
   var FALLBACK_CATEGORY = "其他";
-  var MAX_CATEGORIES = 10;
+  var ONE_TIME_CATEGORY = "一次性";
+  // 旧版最多 10 类；新增固定分类时不裁掉旧用户已有的分类。
+  var MAX_CATEGORIES = 11;
   var MAX_NAME_LENGTH = 8;
 
   var DEFAULT_SETTINGS = {
@@ -65,7 +68,7 @@
    * 把存下来的分类整理成干净数组：
    * - 新格式 categories: [{ name, limit }]
    * - 旧格式 categoryLimits: { 餐饮: 700 }（第一版数据，自动迁移）
-   * 名字去空白、去重、限长；数量上限 MAX_CATEGORIES；"其他" 作为兜底分类始终保留。
+   * 名字去空白、去重、限长；数量上限 MAX_CATEGORIES；"其他" 与 "一次性" 始终保留。
    */
   function sanitizeCategories(list, legacyLimits) {
     var result = [];
@@ -91,10 +94,22 @@
     if (result.length === 0) {
       return clone(DEFAULT_CATEGORIES);
     }
-    if (!seen[FALLBACK_CATEGORY]) {
-      result = result.slice(0, MAX_CATEGORIES - 1);
-      result.push({ name: FALLBACK_CATEGORY, limit: 0 });
-    }
+    [FALLBACK_CATEGORY, ONE_TIME_CATEGORY].forEach(function (required) {
+      if (seen[required]) return;
+      while (result.length >= MAX_CATEGORIES) {
+        var lastCustom = -1;
+        for (var i = result.length - 1; i >= 0; i--) {
+          if (result[i].name !== FALLBACK_CATEGORY && result[i].name !== ONE_TIME_CATEGORY) {
+            lastCustom = i;
+            break;
+          }
+        }
+        if (lastCustom < 0) break;
+        result.splice(lastCustom, 1);
+      }
+      result.push({ name: required, limit: 0 });
+      seen[required] = true;
+    });
     return result.slice(0, MAX_CATEGORIES);
   }
 
@@ -103,6 +118,7 @@
     DEFAULT_SETTINGS: DEFAULT_SETTINGS,
     DEFAULT_CATEGORIES: DEFAULT_CATEGORIES,
     FALLBACK_CATEGORY: FALLBACK_CATEGORY,
+    ONE_TIME_CATEGORY: ONE_TIME_CATEGORY,
     MAX_CATEGORIES: MAX_CATEGORIES,
     MAX_NAME_LENGTH: MAX_NAME_LENGTH,
     sanitizeCategories: sanitizeCategories,

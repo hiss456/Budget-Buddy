@@ -30,7 +30,7 @@ const ok = (cond, label) => { assertions++; if (!cond) fails.push(label); };
 
 // 1. 默认分类来自 DEFAULT_CATEGORIES
 let s = Storage.loadSettings();
-ok(Array.isArray(s.categories) && s.categories.length === 5, "默认 5 个分类");
+ok(Array.isArray(s.categories) && s.categories.length === 6, "默认 6 个分类");
 ok(s.categories[0].name === "餐饮" && s.categories[0].limit === 700, "默认餐饮 700");
 
 // 2. 旧格式迁移：categoryLimits -> categories
@@ -39,7 +39,7 @@ ctx.localStorage.setItem(Storage.KEYS.settings, JSON.stringify({
 }));
 s = Storage.loadSettings();
 ok(s.monthlyIncome === 2000, "迁移保留生活费");
-ok(s.categories.length === 3, "迁移出 餐饮/交通/其他 共 3 个，实得 " + s.categories.map(c => c.name));
+ok(s.categories.length === 4, "迁移补齐 餐饮/交通/其他/一次性，实得 " + s.categories.map(c => c.name));
 ok(s.categories[2].name === "其他", "迁移后补上兜底分类");
 ok(s.categories[0].limit === 500, "迁移保留预算");
 
@@ -48,7 +48,7 @@ const dirty = Storage.sanitizeCategories([
   { name: " 宠物 ", limit: 50 }, { name: "宠物", limit: 20 }, { name: "", limit: 9 },
   { name: "一二三四五六七八九十", limit: 1 }, { name: "其他", limit: 0 },
 ]);
-ok(dirty.length === 3, "去重去空后 3 个，实得 " + dirty.length);
+ok(dirty.length === 4, "去重去空并补齐固定分类后 4 个，实得 " + dirty.length);
 ok(dirty[0].name === "宠物" && dirty[0].limit === 50, "保留第一个同名项");
 ok(dirty[1].name === "一二三四五六七八", "名字截断到 8 字");
 
@@ -141,9 +141,13 @@ for (let i = 0; i < 80; i++) {
 }
 ok(new Set(unique.map(item => item.id)).size === unique.length, "同一时段连续记账 ID 不重复");
 
-// 10. 存储边界：即使分类达到上限，仍保留“其他”兜底分类
-const full = Storage.sanitizeCategories(Array.from({ length: 10 }, (_, i) => ({ name: "自定义" + i, limit: 10 })));
-ok(full.length === 10 && full[9].name === "其他", "十个自定义分类时保留兜底分类");
+// 10. 存储边界：旧版最多十类的设置迁移后不丢分类；超限时保留固定分类
+const oldFull = Storage.sanitizeCategories(Array.from({ length: 9 }, (_, i) => ({ name: "自定义" + i, limit: 10 })).concat([{ name: "其他", limit: 20 }]));
+ok(oldFull.length === 11 && oldFull.some(c => c.name === "自定义8") && oldFull.some(c => c.name === "一次性"),
+  "旧版十类迁移到十一类不丢分类");
+const full = Storage.sanitizeCategories(Array.from({ length: 11 }, (_, i) => ({ name: "自定义" + i, limit: 10 })));
+ok(full.length === 11 && full.some(c => c.name === "其他") && full.some(c => c.name === "一次性"),
+  "超限时保留两个固定分类");
 ctx.localStorage.setItem(Storage.KEYS.settings, JSON.stringify({
   monthlyIncome: -50, unpaidFixedExpenses: null, reserve: -1, alertThreshold: 101,
   categories: [{ name: "购物", limit: -5 }],
@@ -151,7 +155,7 @@ ctx.localStorage.setItem(Storage.KEYS.settings, JSON.stringify({
 const repaired = Storage.loadSettings();
 ok(repaired.monthlyIncome === 1500 && repaired.unpaidFixedExpenses === 200 &&
    repaired.reserve === 100 && repaired.alertThreshold === 80, "损坏的设置数字回退默认值");
-ok(repaired.categories[0].limit === 0 && repaired.categories[1].name === "其他", "损坏的分类预算被清洗");
+ok(repaired.categories[0].limit === 0 && repaired.categories[1].name === "其他" && repaired.categories[2].name === "一次性", "损坏的分类预算被清洗且固定分类存在");
 ctx.localStorage.setItem(Storage.KEYS.expenses, JSON.stringify([
   { id: "valid", amount: 25.5, category: "餐饮", date: "2026-10-28" },
   { id: "invalid-date", amount: 10, category: "餐饮", date: "2026-02-31" },
@@ -173,6 +177,49 @@ const noForecast = Budget.calcForecast({ count: 0, totalSpent: 0, daysElapsed: 6
 ok(!noForecast.ok, "无消费时不生成预测");
 const previousMonth = Budget.calcSummary(settings, [{ id: "prior", amount: 99, category: "餐饮", date: "2026-09-30" }], today);
 ok(previousMonth.totalSpent === 0 && previousMonth.disposable === 1200, "跨月记录不进入本月金额");
+
+// 12. 一次性支出仍计入所有实际账目及分类图表，但只在预测里加一次
+const forecastDay = new Date("2026-11-06T12:00:00");
+const forecastSettings = {
+  monthlyIncome: 1500, unpaidFixedExpenses: 200, reserve: 100, alertThreshold: 80,
+  categories: Storage.DEFAULT_CATEGORIES,
+};
+const forecastRecords = [
+  { id: "daily", amount: 300, category: "餐饮", date: "2026-11-04" },
+  { id: "once", amount: 500, category: "一次性", date: "2026-11-05" },
+  { id: "old-once", amount: 900, category: "一次性", date: "2026-10-30" },
+];
+const onceSummary = Budget.calcSummary(forecastSettings, forecastRecords, forecastDay);
+const onceCats = Budget.calcCategory(forecastSettings, forecastRecords, forecastDay);
+const onceForecast = Budget.calcForecast(onceSummary);
+ok(onceSummary.totalSpent === 800 && onceSummary.remaining === 700 && onceSummary.disposable === 400,
+  "一次性计入本月支出、预算剩余和可支配金额");
+ok(onceSummary.regularSpent === 300 && onceSummary.oneTimeSpent === 500 && onceSummary.regularCount === 1,
+  "月底估算仅提取本月的日常支出与一次性支出");
+ok(onceCats.length === 6 && onceCats[5].name === "一次性" && onceCats[5].spent === 500 && onceCats[5].rate === null,
+  "一次性仍出现在分类统计且无预算时不除零");
+ok(onceForecast.ok && onceForecast.projected === 2000 && onceForecast.rest === 1200,
+  "月底估算 = 300/6*30 + 500 = 2000，后续约花1200");
+const forecastRisk = Budget.calcRisk(onceSummary, onceCats, forecastSettings.alertThreshold)
+  .filter(item => item.type === "forecast");
+ok(forecastRisk.length === 1 && /2000\.00/.test(forecastRisk[0].text) && /1500\.00/.test(forecastRisk[0].text),
+  "预计超出生活费时给出有依据的提醒");
+const exactSettings = { ...forecastSettings, monthlyIncome: 2000 };
+const exactSummary = Budget.calcSummary(exactSettings, forecastRecords, forecastDay);
+ok(!Budget.calcRisk(exactSummary, Budget.calcCategory(exactSettings, forecastRecords, forecastDay), 80)
+  .some(item => item.type === "forecast"), "估算恰好等于生活费时不提醒");
+const earlySummary = Budget.calcSummary(forecastSettings, forecastRecords, new Date("2026-11-02T12:00:00"));
+ok(!Budget.calcForecast(earlySummary).ok && !Budget.calcRisk(earlySummary, onceCats, 80).some(item => item.type === "forecast"),
+  "月初数据不足时不出现预测超额提醒");
+const onlyOnce = Budget.calcSummary(forecastSettings, forecastRecords.filter(item => item.category === "一次性"), forecastDay);
+ok(!Budget.calcForecast(onlyOnce).ok && Budget.calcCategory(forecastSettings, forecastRecords.filter(item => item.category === "一次性"), forecastDay)[5].spent === 500,
+  "只有一次性记录时不误称已有日常平均，但分类统计照常展示");
+Expenses.setCategories(Storage.loadSettings().categories.map(c => c.name));
+const withOnce = Expenses.add([], { amount: 99, category: "一次性", date: "2026-11-05" }, forecastDay);
+ok(withOnce.length === 1 && withOnce[0].category === "一次性", "一次性可从记账类别中选择");
+const changedOnce = Expenses.update(withOnce, withOnce[0].id, { amount: 109, category: "一次性", date: "2026-11-05" }, forecastDay);
+ok(Budget.calcSummary(forecastSettings, changedOnce, forecastDay).oneTimeSpent === 109,
+  "编辑一次性金额后参与总支出且不加入日均");
 
 if (fails.length) {
   console.log("FAIL:\n- " + fails.join("\n- "));

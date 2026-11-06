@@ -6,7 +6,7 @@
 (function (global) {
   "use strict";
 
-  var CATEGORIES = ["餐饮", "交通", "购物", "学习", "其他"];
+  var CATEGORIES = ["餐饮", "交通", "购物", "学习", "其他", "一次性"];
   var MAX_AMOUNT = 100000;
   var MAX_NAME_LENGTH = 8;
 
