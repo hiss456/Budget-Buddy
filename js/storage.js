@@ -75,7 +75,7 @@
       var clean = String(name == null ? "" : name).trim().slice(0, MAX_NAME_LENGTH);
       if (!clean || seen[clean]) return;
       seen[clean] = true;
-      result.push({ name: clean, limit: typeof limit === "number" && limit >= 0 ? limit : 0 });
+      result.push({ name: clean, limit: typeof limit === "number" && isFinite(limit) && limit >= 0 ? limit : 0 });
     }
 
     if (Array.isArray(list)) {
@@ -92,6 +92,7 @@
       return clone(DEFAULT_CATEGORIES);
     }
     if (!seen[FALLBACK_CATEGORY]) {
+      result = result.slice(0, MAX_CATEGORIES - 1);
       result.push({ name: FALLBACK_CATEGORY, limit: 0 });
     }
     return result.slice(0, MAX_CATEGORIES);
@@ -112,10 +113,10 @@
       if (!saved || typeof saved !== "object") return clone(DEFAULT_SETTINGS);
 
       var cfg = clone(DEFAULT_SETTINGS);
-      if (typeof saved.monthlyIncome === "number") cfg.monthlyIncome = saved.monthlyIncome;
-      if (typeof saved.unpaidFixedExpenses === "number") cfg.unpaidFixedExpenses = saved.unpaidFixedExpenses;
-      if (typeof saved.reserve === "number") cfg.reserve = saved.reserve;
-      if (typeof saved.alertThreshold === "number") cfg.alertThreshold = saved.alertThreshold;
+      if (typeof saved.monthlyIncome === "number" && isFinite(saved.monthlyIncome) && saved.monthlyIncome >= 0) cfg.monthlyIncome = saved.monthlyIncome;
+      if (typeof saved.unpaidFixedExpenses === "number" && isFinite(saved.unpaidFixedExpenses) && saved.unpaidFixedExpenses >= 0) cfg.unpaidFixedExpenses = saved.unpaidFixedExpenses;
+      if (typeof saved.reserve === "number" && isFinite(saved.reserve) && saved.reserve >= 0) cfg.reserve = saved.reserve;
+      if (typeof saved.alertThreshold === "number" && isFinite(saved.alertThreshold) && saved.alertThreshold >= 1 && saved.alertThreshold <= 100) cfg.alertThreshold = saved.alertThreshold;
       cfg.categories = sanitizeCategories(saved.categories, saved.categoryLimits);
       return cfg;
     },
@@ -130,7 +131,13 @@
       var list = read(KEYS.expenses, []);
       if (!Array.isArray(list)) return [];
       return list.filter(function (item) {
-        return item && typeof item.amount === "number" && typeof item.date === "string";
+        if (!item || typeof item.id !== "string" || !item.id ||
+            typeof item.amount !== "number" || !isFinite(item.amount) ||
+            item.amount <= 0 || item.amount > 100000 ||
+            typeof item.date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(item.date)) return false;
+        var date = new Date(item.date + "T00:00:00");
+        return !isNaN(date.getTime()) && date.getFullYear() === Number(item.date.slice(0, 4)) &&
+          date.getMonth() + 1 === Number(item.date.slice(5, 7)) && date.getDate() === Number(item.date.slice(8, 10));
       });
     },
 
@@ -142,16 +149,19 @@
     reset: function () {
       var today = new Date();
       var stamp = today.getFullYear() + "-" + pad(today.getMonth() + 1);
+      function recentDate(daysAgo) {
+        return stamp + "-" + pad(Math.max(1, today.getDate() - daysAgo));
+      }
       var demo = [
-        { id: "exp_demo_1", amount: 18, category: "餐饮", date: stamp + "-03", note: "食堂" },
-        { id: "exp_demo_2", amount: 6, category: "交通", date: stamp + "-05", note: "地铁" },
-        { id: "exp_demo_3", amount: 89, category: "购物", date: stamp + "-08", note: "日用品" },
-        { id: "exp_demo_4", amount: 35, category: "餐饮", date: stamp + "-11", note: "外卖" }
+        { id: "exp_demo_1", amount: 18, category: "餐饮", date: recentDate(3), note: "食堂" },
+        { id: "exp_demo_2", amount: 6, category: "交通", date: recentDate(2), note: "地铁" },
+        { id: "exp_demo_3", amount: 89, category: "购物", date: recentDate(1), note: "日用品" },
+        { id: "exp_demo_4", amount: 35, category: "餐饮", date: recentDate(0), note: "外卖" }
       ];
-      write(KEYS.settings, clone(DEFAULT_SETTINGS));
-      write(KEYS.expenses, demo);
-      write(KEYS.version, 1);
-      return true;
+      var settingsSaved = write(KEYS.settings, clone(DEFAULT_SETTINGS));
+      var expensesSaved = write(KEYS.expenses, demo);
+      var versionSaved = write(KEYS.version, 1);
+      return settingsSaved && expensesSaved && versionSaved;
     }
   };
 

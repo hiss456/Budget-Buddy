@@ -19,6 +19,9 @@
 
   /** 把任意输入整理成合法记录；不合法就抛出带中文原因的 Error */
   function normalize(input, today) {
+    if (input.amount === null || input.amount === undefined || String(input.amount).trim() === "") {
+      throw new Error("请输入金额");
+    }
     var amount = Number(input.amount);
     if (!isFinite(amount)) throw new Error("金额必须是数字");
     if (amount <= 0) throw new Error("金额必须大于 0");
@@ -42,7 +45,9 @@
         d.getDate() !== Number(date.slice(8, 10))) {
       throw new Error("这一天不存在，请检查日期");
     }
-    if (d.getTime() > (today || new Date()).getTime() + 24 * 3600 * 1000) {
+    var current = today || new Date();
+    var currentDay = new Date(current.getFullYear(), current.getMonth(), current.getDate());
+    if (d.getTime() > currentDay.getTime()) {
       throw new Error("日期不能是未来");
     }
 
@@ -54,8 +59,13 @@
     };
   }
 
-  function newId() {
-    return "exp_" + Date.now() + "_" + Math.floor(Math.random() * 1000);
+  var nextId = 0;
+  function newId(list) {
+    var id;
+    do {
+      id = "exp_" + Date.now() + "_" + (++nextId);
+    } while (list.some(function (item) { return item.id === id; }));
+    return id;
   }
 
   var Expenses = {
@@ -99,7 +109,7 @@
     /** 新增一条记录，返回新数组 */
     add: function (list, input, today) {
       var record = normalize(input, today);
-      record.id = newId();
+      record.id = newId(list);
       return [record].concat(list);
     },
 

@@ -73,6 +73,12 @@
       if (summary.count === 0 || summary.totalSpent === 0) {
         return { ok: false, reason: "本月还没有支出记录，无法估算" };
       }
+      if (!isFinite(summary.totalSpent) || summary.totalSpent < 0 ||
+          !isFinite(summary.daysElapsed) || !isFinite(summary.daysInMonth) ||
+          summary.daysElapsed < 1 || summary.daysElapsed > summary.daysInMonth ||
+          summary.daysInMonth < 28 || summary.daysInMonth > 31) {
+        return { ok: false, reason: "日期或支出数据异常，暂无法估算" };
+      }
       if (summary.daysElapsed < 3) {
         return { ok: false, reason: "刚过月初（不足 3 天），数据太少，暂不估算" };
       }
