@@ -91,7 +91,7 @@
         '<div class="progress-head"><span>' + cat.name + '</span>' +
         '<span class="amount">' + (cat.limit > 0
           ? money(cat.spent) + " / " + money(cat.limit) + "（" + cat.rate + "%）"
-          : "未设置预算") + "</span></div>" +
+          : money(cat.spent) + " / 未设置预算") + "</span></div>" +
         '<div class="bar"><i class="' + cat.status + '" style="width:' + percent + '%"></i></div>';
       list.appendChild(li);
     });
@@ -146,7 +146,7 @@
         '<div class="progress-head"><span>' + cat.name + "</span>" +
         '<span class="amount">' + (cat.limit > 0
           ? money(cat.spent) + " / " + money(cat.limit) + "（" + cat.rate + "%）"
-          : "未设置预算") + "</span></div>" +
+          : money(cat.spent) + " / 未设置预算") + "</span></div>" +
         '<div class="bar"><i class="' + cat.status + '" style="width:' + percent + '%"></i></div>';
       list.appendChild(li);
     });
@@ -155,6 +155,17 @@
     $("forecast-text").textContent = forecast.ok
       ? money(forecast.projected) + "（还会花掉 " + money(forecast.rest) + "）"
       : forecast.reason;
+    var forecastRisks = global.Budget.calcRisk(summary, categories, state.settings.alertThreshold)
+      .filter(function (risk) { return risk.type === "forecast"; });
+    var box = $("analysis-risk");
+    box.innerHTML = "";
+    box.hidden = forecastRisks.length === 0;
+    forecastRisks.forEach(function (risk) {
+      var p = document.createElement("p");
+      p.className = risk.level;
+      p.textContent = risk.text;
+      box.appendChild(p);
+    });
   }
 
   /* ---------------- 渲染：设置页 ---------------- */
@@ -162,13 +173,15 @@
     var row = document.createElement("div");
     row.className = "limit-row";
     if (saved) row.setAttribute("data-old", name);
+    var fixed = name === global.Storage.FALLBACK_CATEGORY || name === global.Storage.ONE_TIME_CATEGORY;
     row.innerHTML =
       '<input class="cat-name" type="text" maxlength="' + global.Storage.MAX_NAME_LENGTH +
-      '" value="' + escapeHtml(name) + '" aria-label="分类名称" placeholder="分类名">' +
+      '" value="' + escapeHtml(name) + '" aria-label="分类名称" placeholder="分类名"' +
+      (fixed ? ' readonly title="固定分类不能改名"' : "") + '>' +
       '<input class="cat-limit" type="number" step="1" min="0" value="' + limit +
       '" aria-label="这个分类的预算" placeholder="预算">' +
       '<button type="button" class="row-del" aria-label="删除分类 ' + escapeHtml(name) + '"' +
-      (name === global.Storage.FALLBACK_CATEGORY ? ' disabled title="兜底分类不能删除"' : "") +
+      (fixed ? ' disabled title="固定分类不能删除"' : "") +
       ">删除</button>";
     return row;
   }
@@ -313,8 +326,8 @@
     var msg = $("settings-msg");
     msg.classList.remove("ok");
 
-    if (name === global.Storage.FALLBACK_CATEGORY) {
-      msg.textContent = "“" + name + "”是兜底分类，不能删除";
+    if (name === global.Storage.FALLBACK_CATEGORY || name === global.Storage.ONE_TIME_CATEGORY) {
+      msg.textContent = "“" + name + "”是固定分类，不能删除";
       return;
     }
     // 有历史记录的已存分类不允许直接删，否则那些记录会变成“无分类”
@@ -372,6 +385,10 @@
       var limit = Number(limitInput.value === "" ? 0 : limitInput.value);
       var old = row.getAttribute("data-old");
 
+      if ((old === global.Storage.FALLBACK_CATEGORY || old === global.Storage.ONE_TIME_CATEGORY) && name !== old) {
+        problem = "固定分类“" + old + "”不能改名";
+        return;
+      }
       if (!name) {
         problem = "分类名称不能为空（不用的分类直接删掉）";
         return;
@@ -395,6 +412,10 @@
 
     if (problem) {
       msg.textContent = problem;
+      return;
+    }
+    if (!seen[global.Storage.FALLBACK_CATEGORY] || !seen[global.Storage.ONE_TIME_CATEGORY]) {
+      msg.textContent = "必须保留“其他”和“一次性”两个固定分类";
       return;
     }
     if (categories.length === 0) {
