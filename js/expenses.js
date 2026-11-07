@@ -9,6 +9,7 @@
   var CATEGORIES = ["餐饮", "交通", "购物", "学习", "其他"];
   var MAX_AMOUNT = 100000;
   var MAX_NAME_LENGTH = 8;
+  var MAX_NOTE_LENGTH = 30;
 
   // 允许使用的分类名由 app.js 在每次读取设置后同步进来（分类可自定义）
   var allowedCategories = CATEGORIES.slice();
@@ -50,7 +51,7 @@
       amount: Math.round(amount * 100) / 100,
       category: category,
       date: date,
-      note: String(input.note || "").trim().slice(0, 30)
+            note: String(input.note || "").trim().slice(0, MAX_NOTE_LENGTH)
     };
   }
 
