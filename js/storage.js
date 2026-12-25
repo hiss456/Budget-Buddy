@@ -10,23 +10,36 @@
   var KEYS = {
     settings: "budgetBuddy.settings.v1",
     expenses: "budgetBuddy.expenses.v1",
-    version: "budgetBuddy.schemaVersion"
+    version: "budgetBuddy.schemaVersion",
+    prefs: "budgetBuddy.prefs.v1",
+    wishlist: "budgetBuddy.wishlist.v1"
+  };
+
+  var DEFAULT_PREFS = {
+    theme: "light",
+    fontSize: "normal",
+    onboarded: false
   };
 
   // "其他" 与 "一次性" 为固定分类；一次性支出只在预测时不参与日均放大。
   var DEFAULT_CATEGORIES = [
-    { name: "餐饮", limit: 700 },
-    { name: "交通", limit: 100 },
-    { name: "购物", limit: 300 },
-    { name: "学习", limit: 200 },
-    { name: "其他", limit: 200 },
+    { name: "餐饮", limit: 550 },
+    { name: "零食饮品", limit: 150 },
+    { name: "交通出行", limit: 80 },
+    { name: "日用百货", limit: 120 },
+    { name: "服饰美妆", limit: 150 },
+    { name: "学习办公", limit: 120 },
+    { name: "娱乐社交", limit: 150 },
+    { name: "通讯订阅", limit: 80 },
+    { name: "医疗健康", limit: 50 },
+    { name: "其他", limit: 50 },
     { name: "一次性", limit: 0 }
   ];
 
   var FALLBACK_CATEGORY = "其他";
   var ONE_TIME_CATEGORY = "一次性";
-  // 旧版最多 10 类；新增固定分类时不裁掉旧用户已有的分类。
-  var MAX_CATEGORIES = 11;
+  // 推荐默认 11 类，上限 15 类以便用户继续扩展自定义分类。
+  var MAX_CATEGORIES = 15;
   var MAX_NAME_LENGTH = 8;
 
   var DEFAULT_SETTINGS = {
@@ -117,11 +130,46 @@
     KEYS: KEYS,
     DEFAULT_SETTINGS: DEFAULT_SETTINGS,
     DEFAULT_CATEGORIES: DEFAULT_CATEGORIES,
+    DEFAULT_PREFS: DEFAULT_PREFS,
     FALLBACK_CATEGORY: FALLBACK_CATEGORY,
     ONE_TIME_CATEGORY: ONE_TIME_CATEGORY,
     MAX_CATEGORIES: MAX_CATEGORIES,
     MAX_NAME_LENGTH: MAX_NAME_LENGTH,
     sanitizeCategories: sanitizeCategories,
+
+    /** 读取界面偏好（深色模式、大字号、冷启动引导状态） */
+    loadPrefs: function () {
+      var saved = read(KEYS.prefs, null);
+      var out = clone(DEFAULT_PREFS);
+      if (!saved || typeof saved !== "object") return out;
+      if (saved.theme === "dark" || saved.theme === "light") out.theme = saved.theme;
+      if (saved.fontSize === "large" || saved.fontSize === "normal") out.fontSize = saved.fontSize;
+      if (typeof saved.onboarded === "boolean") out.onboarded = saved.onboarded;
+      return out;
+    },
+
+    /** 保存界面偏好 */
+    savePrefs: function (prefs) {
+      var clean = {
+        theme: prefs && prefs.theme === "dark" ? "dark" : "light",
+        fontSize: prefs && prefs.fontSize === "large" ? "large" : "normal",
+        onboarded: !!(prefs && prefs.onboarded)
+      };
+      return write(KEYS.prefs, clean);
+    },
+
+    /** 是否首次冷启动（未完成引导且本地尚无已保存配置/记录） */
+    isFirstVisit: function () {
+      var prefs = Storage.loadPrefs();
+      if (prefs.onboarded) return false;
+      try {
+        var hasSettings = global.localStorage.getItem(KEYS.settings) !== null;
+        var hasExpenses = global.localStorage.getItem(KEYS.expenses) !== null;
+        return !hasSettings && !hasExpenses;
+      } catch (err) {
+        return false;
+      }
+    },
 
     /** 读取预算配置；字段缺失时用默认值补齐，避免旧数据把页面搞崩 */
     loadSettings: function () {
@@ -161,6 +209,22 @@
       return write(KEYS.expenses, list);
     },
 
+    /** 读取 24 小时冷静清单（买前冷静器） */
+    loadWishlist: function () {
+      var list = read(KEYS.wishlist, []);
+      if (!Array.isArray(list)) return [];
+      return list.filter(function (item) {
+        return item && typeof item.id === "string" && item.id &&
+          typeof item.amount === "number" && isFinite(item.amount) &&
+          item.amount > 0 && item.amount <= 100000;
+      });
+    },
+
+    /** 保存 24 小时冷静清单 */
+    saveWishlist: function (list) {
+      return write(KEYS.wishlist, Array.isArray(list) ? list : []);
+    },
+
     /** 重置成一份可以直接演示的数据（录屏前用） */
     reset: function () {
       var today = new Date();
@@ -170,9 +234,9 @@
       }
       var demo = [
         { id: "exp_demo_1", amount: 18, category: "餐饮", date: recentDate(3), note: "食堂" },
-        { id: "exp_demo_2", amount: 6, category: "交通", date: recentDate(2), note: "地铁" },
-        { id: "exp_demo_3", amount: 89, category: "购物", date: recentDate(1), note: "日用品" },
-        { id: "exp_demo_4", amount: 35, category: "餐饮", date: recentDate(0), note: "外卖" }
+        { id: "exp_demo_2", amount: 6, category: "交通出行", date: recentDate(2), note: "地铁" },
+        { id: "exp_demo_3", amount: 89, category: "日用百货", date: recentDate(1), note: "日用品" },
+        { id: "exp_demo_4", amount: 22, category: "零食饮品", date: recentDate(0), note: "瑞幸奶茶" }
       ];
       var settingsSaved = write(KEYS.settings, clone(DEFAULT_SETTINGS));
       var expensesSaved = write(KEYS.expenses, demo);

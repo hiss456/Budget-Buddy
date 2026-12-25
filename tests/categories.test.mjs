@@ -28,10 +28,11 @@ const fails = [];
 let assertions = 0;
 const ok = (cond, label) => { assertions++; if (!cond) fails.push(label); };
 
-// 1. 默认分类来自 DEFAULT_CATEGORIES
+// 1. 默认分类来自 DEFAULT_CATEGORIES（推荐 11 类）
 let s = Storage.loadSettings();
-ok(Array.isArray(s.categories) && s.categories.length === 6, "默认 6 个分类");
-ok(s.categories[0].name === "餐饮" && s.categories[0].limit === 700, "默认餐饮 700");
+ok(Array.isArray(s.categories) && s.categories.length === 11, "默认 11 个分类");
+ok(s.categories[0].name === "餐饮" && s.categories[0].limit === 550, "默认餐饮 550");
+ok(s.categories[1].name === "零食饮品" && s.categories[1].limit === 150, "默认零食饮品 150");
 
 // 2. 旧格式迁移：categoryLimits -> categories
 ctx.localStorage.setItem(Storage.KEYS.settings, JSON.stringify({
@@ -141,14 +142,14 @@ ok(Expenses.remove(edited, first[0].id).length === 0, "删除后记录列表为�
 ok(Storage.saveExpenses(edited) && Storage.loadExpenses()[0].amount === 30, "持久化后重新读取仍为编辑后的金额");
 const three = [
   { id: "meal", amount: 18, category: "餐饮", date: "2026-10-27" },
-  { id: "bus", amount: 6, category: "交通", date: "2026-10-28" },
-  { id: "shop", amount: 89, category: "购物", date: "2026-10-29" },
+  { id: "bus", amount: 6, category: "交通出行", date: "2026-10-28" },
+  { id: "shop", amount: 89, category: "日用百货", date: "2026-10-29" },
 ];
 const threeSummary = Budget.calcSummary(Storage.DEFAULT_SETTINGS, three, today);
 const threeCats = Budget.calcCategory(Storage.DEFAULT_SETTINGS, three, today);
 ok(threeSummary.totalSpent === 113 && threeSummary.remaining === 1387 && threeSummary.disposable === 1087,
   "三笔记录手算：支出113、剩余1387、可支配1087");
-ok(threeCats[0].spent === 18 && threeCats[1].spent === 6 && threeCats[2].spent === 89,
+ok(threeCats[0].spent === 18 && threeCats[2].spent === 6 && threeCats[3].spent === 89,
   "三笔不同分类的金额分别归属正确");
 ok(Budget.calcForecast(threeSummary).projected === 120.79, "按10月29日估算月底支出120.79");
 
@@ -169,13 +170,13 @@ for (let i = 0; i < 80; i++) {
 }
 ok(new Set(unique.map(item => item.id)).size === unique.length, "同一时段连续记账 ID 不重复");
 
-// 10. 存储边界：旧版最多十类的设置迁移后不丢分类；超限时保留固定分类
+// 10. 存储边界：旧版十类迁移后不丢分类；超限（15类）时保留固定分类
 const oldFull = Storage.sanitizeCategories(Array.from({ length: 9 }, (_, i) => ({ name: "自定义" + i, limit: 10 })).concat([{ name: "其他", limit: 20 }]));
 ok(oldFull.length === 11 && oldFull.some(c => c.name === "自定义8") && oldFull.some(c => c.name === "一次性"),
-  "旧版十类迁移到十一类不丢分类");
-const full = Storage.sanitizeCategories(Array.from({ length: 11 }, (_, i) => ({ name: "自定义" + i, limit: 10 })));
-ok(full.length === 11 && full.some(c => c.name === "其他") && full.some(c => c.name === "一次性"),
-  "超限时保留两个固定分类");
+  "旧版十类迁移后不丢分类");
+const full = Storage.sanitizeCategories(Array.from({ length: 16 }, (_, i) => ({ name: "自定义" + i, limit: 10 })));
+ok(full.length === 15 && full.some(c => c.name === "其他") && full.some(c => c.name === "一次性"),
+  "超限时保留两个固定分类且不超过上限 15");
 ctx.localStorage.setItem(Storage.KEYS.settings, JSON.stringify({
   monthlyIncome: -50, unpaidFixedExpenses: null, reserve: -1, alertThreshold: 101,
   categories: [{ name: "购物", limit: -5 }],
@@ -224,7 +225,7 @@ ok(onceSummary.totalSpent === 800 && onceSummary.remaining === 700 && onceSummar
   "一次性计入本月支出、预算剩余和可支配金额");
 ok(onceSummary.regularSpent === 300 && onceSummary.oneTimeSpent === 500 && onceSummary.regularCount === 1,
   "月底估算仅提取本月的日常支出与一次性支出");
-ok(onceCats.length === 6 && onceCats[5].name === "一次性" && onceCats[5].spent === 500 && onceCats[5].rate === null,
+ok(onceCats.length === 11 && onceCats[10].name === "一次性" && onceCats[10].spent === 500 && onceCats[10].rate === null,
   "一次性仍出现在分类统计且无预算时不除零");
 ok(onceForecast.ok && onceForecast.projected === 2000 && onceForecast.rest === 1200,
   "月底估算 = 300/6*30 + 500 = 2000，后续约花1200");
@@ -240,7 +241,7 @@ const earlySummary = Budget.calcSummary(forecastSettings, forecastRecords, new D
 ok(!Budget.calcForecast(earlySummary).ok && !Budget.calcRisk(earlySummary, onceCats, 80).some(item => item.type === "forecast"),
   "月初数据不足时不出现预测超额提醒");
 const onlyOnce = Budget.calcSummary(forecastSettings, forecastRecords.filter(item => item.category === "一次性"), forecastDay);
-ok(!Budget.calcForecast(onlyOnce).ok && Budget.calcCategory(forecastSettings, forecastRecords.filter(item => item.category === "一次性"), forecastDay)[5].spent === 500,
+ok(!Budget.calcForecast(onlyOnce).ok && Budget.calcCategory(forecastSettings, forecastRecords.filter(item => item.category === "一次性"), forecastDay)[10].spent === 500,
   "只有一次性记录时不误称已有日常平均，但分类统计照常展示");
 Expenses.setCategories(Storage.loadSettings().categories.map(c => c.name));
 const withOnce = Expenses.add([], { amount: 99, category: "一次性", date: "2026-11-05" }, forecastDay);
@@ -248,6 +249,107 @@ ok(withOnce.length === 1 && withOnce[0].category === "一次性", "一次性可�
 const changedOnce = Expenses.update(withOnce, withOnce[0].id, { amount: 109, category: "一次性", date: "2026-11-05" }, forecastDay);
 ok(Budget.calcSummary(forecastSettings, changedOnce, forecastDay).oneTimeSpent === 109,
   "编辑一次性金额后参与总支出且不加入日均");
+
+// 13. 新增功能自测：偏好存储、冷启动判断、日均可用、逐日序列、环比对比、记账前影响预览
+ctx.localStorage.clear();
+ok(Storage.isFirstVisit() === true, "空存储时判定为首次冷启动");
+ok(Storage.loadPrefs().theme === "light" && Storage.loadPrefs().fontSize === "normal" && Storage.loadPrefs().onboarded === false,
+  "偏好默认值为浅色、标准字号、未引导");
+ok(Storage.savePrefs({ theme: "dark", fontSize: "large", onboarded: true }) === true, "偏好保存成功");
+const loadedPrefs = Storage.loadPrefs();
+ok(loadedPrefs.theme === "dark" && loadedPrefs.fontSize === "large" && loadedPrefs.onboarded === true, "偏好读取正确");
+ok(Storage.isFirstVisit() === false, "完成引导后不再判定为首次冷启动");
+
+// 日均可用额度：10月29日，本月31天，含今天剩余3天，可支配 1087 -> 362.33/天
+const dailyAllow = Budget.calcDailyAllowance(threeSummary, true);
+ok(dailyAllow.daysLeft === 3 && dailyAllow.dailySafe === 362.33 && dailyAllow.isNegative === false,
+  "当前月日均可用 = 1087 / 3 = 362.33，实得 " + dailyAllow.dailySafe);
+const pastAllow = Budget.calcDailyAllowance(threeSummary, false);
+ok(pastAllow.isCurrentMonth === false && pastAllow.dailySafe === 3.65,
+  "历史月返回该月日均支出 113 / 31 = 3.65，实得 " + pastAllow.dailySafe);
+
+// 逐日序列
+const dailySeries = Budget.calcDailySeries(forecastRecords, 2026, 11);
+ok(dailySeries.length === 30 && dailySeries[3].regular === 300 && dailySeries[4].oneTime === 500 && dailySeries[4].total === 500,
+  "逐日序列正确区分日常支出与一次性支出");
+
+// 环比对比：2026-11-06（前6天支出800）vs 2026-10（前6天支出200）-> +600 (+300%)
+const momRecords = forecastRecords.concat([
+  { id: "oct-early", amount: 200, category: "餐饮", date: "2026-10-03" },
+]);
+const momSame = Budget.calcMoM(forecastSettings, momRecords, 2026, 11, forecastDay);
+ok(momSame.mode === "same-period" && momSame.hasPrev && momSame.curComparable === 800 &&
+   momSame.prevComparable === 200 && momSame.diff === 600 && momSame.rate === 300,
+  "当前月按上月同期对比：800 vs 200 (+300%)，实得 " + JSON.stringify(momSame));
+const momPast = Budget.calcMoM(forecastSettings, momRecords, 2026, 10, forecastDay);
+ok(momPast.mode === "full-month" && momPast.hasPrev === false && momPast.curTotal === 1100,
+  "历史月对比上月全月，无上月数据时 hasPrev 为 false");
+
+// 记账前即时影响预览
+const simOk = Budget.simulateExpense(
+  settings,
+  records,
+  { amount: 20, category: "餐饮", date: "2026-10-29" },
+  null,
+  today
+);
+ok(simOk.ok && simOk.catBeforeRate === 85 && simOk.catAfterRate === 105 && simOk.willTriggerOver === true &&
+   simOk.afterDisposable === 1500 - 125 - 200 - 100,
+  "记账前预览正确预测餐饮从85%升至105%并触发超支");
+const simEdit = Budget.simulateExpense(
+  settings,
+  records,
+  { amount: 50, category: "餐饮", date: "2026-10-05" },
+  "a",
+  today
+);
+ok(simEdit.ok && simEdit.catAfterRate === 50 && simEdit.willTriggerWarn === false && simEdit.willTriggerOver === false,
+  "编辑记录时的预览替换原记录金额而不是重复叠加");
+
+// 14. 亮点 1：自然语言一句话极速记账解析（适配 11 类细分分类 + 兼容旧分类）
+const quickCats = Storage.DEFAULT_CATEGORIES.map(c => c.name);
+const q1 = Expenses.parseQuickInput("昨天外卖 28.5", quickCats, today);
+ok(q1.ok && q1.amount === 28.5 && q1.category === "餐饮" && q1.date === "2026-10-28" && q1.dateLabel === "昨天" && q1.note === "外卖",
+  "解析“昨天外卖 28.5”：" + JSON.stringify(q1));
+const q2 = Expenses.parseQuickInput("打车去高铁站 45元", quickCats, today);
+ok(q2.ok && q2.amount === 45 && q2.category === "交通出行" && q2.date === "2026-10-29",
+  "解析“打车去高铁站 45元”：" + JSON.stringify(q2));
+const q3 = Expenses.parseQuickInput("买耳机 299 一次性", quickCats, today);
+ok(q3.ok && q3.amount === 299 && q3.category === "一次性",
+  "解析“买耳机 299 一次性”优先识别精确分类名：" + JSON.stringify(q3));
+const q4 = Expenses.parseQuickInput("今天午饭花了十五块", quickCats, today);
+ok(q4.ok && q4.amount === 15 && q4.category === "餐饮" && q4.date === "2026-10-29",
+  "解析中文口语数字“十五块”：" + JSON.stringify(q4));
+const q5 = Expenses.parseQuickInput("10月20号买教材 68", quickCats, today);
+ok(q5.ok && q5.amount === 68 && q5.category === "学习办公" && q5.date === "2026-10-20",
+  "解析“10月20号”且不把日期数字误当金额：" + JSON.stringify(q5));
+ok(Expenses.parseQuickInput("昨天瑞幸 18", quickCats, today).category === "零食饮品", "瑞幸归入零食饮品");
+ok(Expenses.parseQuickInput("看电影 45", quickCats, today).category === "娱乐社交", "看电影归入娱乐社交");
+ok(Expenses.parseQuickInput("充话费 50", quickCats, today).category === "通讯订阅", "充话费归入通讯订阅");
+ok(Expenses.parseQuickInput("买感冒药 28", quickCats, today).category === "医疗健康", "买感冒药归入医疗健康");
+ok(Expenses.parseQuickInput("买纸巾 19.9", quickCats, today).category === "日用百货", "买纸巾归入日用百货");
+ok(Expenses.parseQuickInput("给AI付费 140", quickCats, today).category === "学习办公", "给AI付费归入学习办公");
+ok(Expenses.parseQuickInput("AI充值 50", quickCats, today).category === "学习办公", "AI充值优先归入学习办公而非娱乐社交");
+ok(Expenses.parseQuickInput("ChatGPT 会员 140", quickCats, today).category === "学习办公", "ChatGPT 会员归入学习办公");
+ok(Expenses.parseQuickInput("DeepSeek API 20", quickCats, today).category === "学习办公", "DeepSeek API 归入学习办公");
+const qSubAi = Expenses.parseQuickInput("订阅AI花100元", quickCats, today);
+ok(qSubAi.ok && qSubAi.amount === 100 && qSubAi.category === "学习办公" && qSubAi.note === "订阅AI",
+  "“订阅AI花100元”正确剥离动词“花”，备注为“订阅AI”，实得：" + JSON.stringify(qSubAi));
+const qFlower = Expenses.parseQuickInput("买鲜花 50元", quickCats, today);
+ok(qFlower.ok && qFlower.amount === 50 && qFlower.note === "买鲜花",
+  "“买鲜花 50元”保留名词“鲜花”不误删，实得：" + JSON.stringify(qFlower));
+const qEmpty = Expenses.parseQuickInput("只写了备注没写钱", quickCats, today);
+ok(!qEmpty.ok && qEmpty.amount === null, "无金额时返回 ok: false");
+
+// 15. 亮点 2：买前冷静器 & 24 小时冷静清单存储
+const cd = Budget.calcCoolDownImpact(Storage.DEFAULT_SETTINGS, three, 360, today);
+ok(cd.ok && cd.beforeDisposable === 1087 && cd.afterDisposable === 727 && cd.milkTeas === 20 && cd.canteenMeals === 24 && cd.willOverDisposable === false,
+  "买前冷静器换算 360元 = 20杯奶茶 / 24顿食堂餐：" + JSON.stringify(cd));
+const cdOver = Budget.calcCoolDownImpact(Storage.DEFAULT_SETTINGS, three, 1200, today);
+ok(cdOver.ok && cdOver.willOverDisposable === true && cdOver.riskLevel === "over" && cdOver.dailyAfter === 0,
+  "超出可支配额度时标记 riskLevel=over 且日均可用归零");
+ok(Storage.saveWishlist([{ id: "w1", name: "运动鞋", amount: 350, category: "购物", status: "cooling" }]) === true, "保存冷静清单成功");
+ok(Storage.loadWishlist().length === 1 && Storage.loadWishlist()[0].name === "运动鞋", "读取冷静清单正确");
 
 if (fails.length) {
   console.log("FAIL:\n- " + fails.join("\n- "));

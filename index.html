@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <meta name="theme-color" content="#1F4E79">
 <title>Budget Buddy · 生活费预算助手</title>
-<link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/style.css?v=20261225-3">
 </head>
 <body>
 
@@ -13,10 +13,47 @@
 
   <!-- ============ 首页：预算驾驶舱 ============ -->
   <section class="view" data-view="home">
-    <header class="topbar">
-      <h1>Budget Buddy</h1>
-      <p class="sub" id="home-month">本月</p>
+    <header class="topbar topbar-flex">
+      <div>
+        <h1>Budget Buddy</h1>
+        <p class="sub" id="home-month">本月</p>
+      </div>
+      <div class="month-nav" aria-label="切换月份">
+        <button type="button" class="month-btn" data-month-nav="prev" aria-label="上个月">‹</button>
+        <span class="month-label" data-month-label>—</span>
+        <button type="button" class="month-btn" data-month-nav="next" aria-label="下个月">›</button>
+        <button type="button" class="month-today" data-month-today hidden>回本月</button>
+      </div>
     </header>
+
+    <!-- 每日还能花多少：核心动态指标 -->
+    <div class="daily-hero" id="daily-card">
+      <div class="daily-hero-main">
+        <span class="label" id="daily-label">今日起日均可用</span>
+        <strong id="stat-daily">—</strong>
+      </div>
+      <p class="daily-hero-hint" id="daily-hint">按剩余可支配金额均摊</p>
+    </div>
+
+    <!-- 亮点 1：一句话 + 语音极速记账 -->
+    <div class="card quick-card" id="quick-entry-card">
+      <div class="quick-head">
+        <span class="quick-title">一句话极速记账</span>
+        <span class="quick-sub" id="quick-voice-status">支持口语输入与语音识别</span>
+      </div>
+      <form id="quick-form" class="quick-row" novalidate>
+        <input id="quick-input" type="text" placeholder="试试：昨天外卖 28.5" autocomplete="off" aria-label="一句话记账输入">
+        <button type="button" class="icon-btn" id="quick-voice" title="语音记账" aria-label="开始语音记账">🎤</button>
+        <button type="submit" class="quick-submit" id="quick-submit">记下</button>
+      </form>
+      <div class="quick-examples" id="quick-examples" aria-label="快捷示例">
+        <button type="button" class="example-pill" data-example="午饭 18">午饭 18</button>
+        <button type="button" class="example-pill" data-example="昨天瑞幸 18">昨天瑞幸 18</button>
+        <button type="button" class="example-pill" data-example="看电影 45">看电影 45</button>
+        <button type="button" class="example-pill" data-example="买耳机 299 一次性">买耳机 299 一次性</button>
+      </div>
+      <div class="quick-parsed" id="quick-parsed" role="status" aria-live="polite" hidden></div>
+    </div>
 
     <div class="cards">
       <div class="card">
@@ -38,6 +75,32 @@
       </div>
     </div>
 
+    <!-- 亮点 2：买前冷静器 & 24 小时冷静清单 -->
+    <h2 class="section-title">买前冷静器 · 冲动消费沙盘</h2>
+    <div class="card cooldown-card" id="cooldown-card">
+      <div class="cd-top">
+        <span class="label">想买一件东西？拖动滑块先看看代价</span>
+        <span class="saved-badge" id="cooldown-saved-badge" hidden>已省下 ¥0.00</span>
+      </div>
+      <div class="cd-inputs">
+        <input id="cd-name" type="text" maxlength="20" placeholder="想买什么？（如 运动鞋）" aria-label="心仪商品名称">
+        <select id="cd-category" aria-label="预计分类"></select>
+      </div>
+      <div class="cd-slider-row">
+        <input id="cd-slider" type="range" min="10" max="1000" step="10" value="200" aria-label="模拟消费金额滑块">
+        <div class="cd-amount-wrap">
+          <span>¥</span>
+          <input id="cd-amount" type="number" min="1" max="100000" step="1" value="200" aria-label="模拟消费金额">
+        </div>
+      </div>
+      <div class="cd-result" id="cd-result"></div>
+      <button type="button" class="ghost-btn cd-wish-btn" id="cd-add-wish">先冷静 24 小时（加入冷静清单）</button>
+      <div class="wish-wrap" id="wish-wrap" hidden>
+        <div class="wish-head">24 小时冷静清单</div>
+        <ul class="wish-list" id="wish-list"></ul>
+      </div>
+    </div>
+
     <h2 class="section-title">分类预算进度</h2>
     <ul class="progress-list" id="category-list"></ul>
 
@@ -48,7 +111,15 @@
 
   <!-- ============ 记账页 ============ -->
   <section class="view" data-view="record">
-    <header class="topbar"><h1>记账</h1></header>
+    <header class="topbar topbar-flex">
+      <h1>记账</h1>
+      <div class="month-nav" aria-label="切换月份">
+        <button type="button" class="month-btn" data-month-nav="prev" aria-label="上个月">‹</button>
+        <span class="month-label" data-month-label>—</span>
+        <button type="button" class="month-btn" data-month-nav="next" aria-label="下个月">›</button>
+        <button type="button" class="month-today" data-month-today hidden>回本月</button>
+      </div>
+    </header>
 
     <form id="expense-form" class="form" novalidate>
       <label>金额（元）
@@ -65,23 +136,87 @@
       <label>备注（可选）
         <input id="f-note" type="text" maxlength="30" placeholder="例如 午饭">
       </label>
+
+      <!-- 记账前即时影响预览 -->
+      <div class="impact-preview" id="impact-preview" role="status" aria-live="polite" hidden></div>
+
       <p class="form-msg" id="form-msg" role="status"></p>
       <button type="submit" class="primary-btn" id="f-submit">保存</button>
       <button type="button" class="ghost-btn" id="f-cancel" hidden>取消编辑</button>
     </form>
 
-    <h2 class="section-title">本月记录</h2>
-    <ul class="record-list" id="record-list"></ul>
+    <div class="record-header">
+      <h2 class="section-title" id="record-section-title">本月记录</h2>
+      <span class="record-count" id="record-filter-status"></span>
+    </div>
+
+    <!-- 筛选与搜索 -->
+    <div class="filter-bar">
+      <input id="record-search" type="search" placeholder="搜索备注、分类或金额…" aria-label="搜索消费记录">
+      <div class="chip-list" id="record-filter-chips" role="group" aria-label="按分类筛选"></div>
+    </div>
+
+    <!-- 按天分组的记录列表 -->
+    <div class="record-groups" id="record-list"></div>
     <p class="empty" id="record-empty">还没有记录，记第一笔试试。</p>
+    <div class="empty" id="record-filter-empty" hidden>
+      <p>没有符合筛选条件的记录。</p>
+      <button type="button" class="ghost-btn small" id="clear-filters">清除筛选</button>
+    </div>
   </section>
 
   <!-- ============ 分析页 ============ -->
   <section class="view" data-view="analysis">
-    <header class="topbar"><h1>分析</h1></header>
+    <header class="topbar topbar-flex">
+      <h1>分析</h1>
+      <div class="month-nav" aria-label="切换月份">
+        <button type="button" class="month-btn" data-month-nav="prev" aria-label="上个月">‹</button>
+        <span class="month-label" data-month-label>—</span>
+        <button type="button" class="month-btn" data-month-nav="next" aria-label="下个月">›</button>
+        <button type="button" class="month-today" data-month-today hidden>回本月</button>
+      </div>
+    </header>
+
+    <!-- 环比对比卡片 -->
+    <div class="card mom-card" id="mom-card">
+      <div class="mom-head">
+        <span class="label" id="mom-title">较上月同期</span>
+        <span class="mom-badge" id="mom-badge">—</span>
+      </div>
+      <strong id="mom-value">—</strong>
+      <p class="hint" id="mom-detail">暂无上月可对比数据</p>
+    </div>
+
+    <!-- 每日支出趋势（手绘 SVG 柱状图 + 日均安全线） -->
+    <h2 class="section-title">每日支出趋势</h2>
+    <div class="card chart-card" id="daily-chart-box">
+      <div class="chart-readout" id="daily-chart-readout">点击柱条查看单日明细</div>
+      <div class="svg-wrap" id="daily-chart-svg"></div>
+      <div class="chart-legend">
+        <span><i class="dot dot-regular"></i>日常支出</span>
+        <span><i class="dot dot-onetime"></i>一次性支出</span>
+        <span><i class="line-safe"></i>日均参考线</span>
+      </div>
+    </div>
+
+    <!-- 分类占比（手绘 SVG 环形图） -->
+    <h2 class="section-title">分类支出占比</h2>
+    <div class="card chart-card" id="donut-chart-box">
+      <div class="donut-layout">
+        <div class="donut-svg-wrap" id="donut-chart-svg"></div>
+        <ul class="donut-legend" id="donut-legend"></ul>
+      </div>
+    </div>
+
     <h2 class="section-title">分类支出与预算使用率</h2>
     <ul class="progress-list" id="analysis-list"></ul>
+
     <h2 class="section-title">月底估算</h2>
-    <div class="card" id="forecast-box"><span class="label">按目前的花法</span><strong id="forecast-text">—</strong><p class="forecast-note" id="forecast-note" hidden></p></div>
+    <div class="card" id="forecast-box">
+      <span class="label">按目前的花法</span>
+      <strong id="forecast-text">—</strong>
+      <p class="forecast-note" id="forecast-note" hidden></p>
+    </div>
     <div class="risk-box" id="analysis-risk" role="status" hidden></div>
     <p class="hint-block">仅将日常支出按已过去天数平均推算，一次性支出只计入一次；若日常支出中有大额消费拉高估算，也会在下方提示。其他统计仍包含全部支出，估算仅供参考。</p>
   </section>
@@ -89,6 +224,32 @@
   <!-- ============ 设置页 ============ -->
   <section class="view" data-view="settings">
     <header class="topbar"><h1>设置</h1></header>
+
+    <!-- 外观与无障碍 -->
+    <fieldset class="prefs-fieldset">
+      <legend>外观与无障碍</legend>
+      <div class="toggle-row">
+        <div>
+          <div class="toggle-title">深色模式</div>
+          <div class="toggle-desc">夜间使用更护眼，降低屏幕眩光</div>
+        </div>
+        <label class="switch">
+          <input type="checkbox" id="pref-dark" aria-label="开启深色模式">
+          <span class="slider"></span>
+        </label>
+      </div>
+      <div class="toggle-row">
+        <div>
+          <div class="toggle-title">大字号模式</div>
+          <div class="toggle-desc">放大文字与数字，提升阅读清晰度</div>
+        </div>
+        <label class="switch">
+          <input type="checkbox" id="pref-large-font" aria-label="开启大字号模式">
+          <span class="slider"></span>
+        </label>
+      </div>
+    </fieldset>
+
     <form id="settings-form" class="form" novalidate>
       <label>月度生活费<input id="s-income" type="number" step="1" min="0"></label>
       <label>尚未支付的固定支出<input id="s-fixed" type="number" step="1" min="0"></label>
@@ -99,10 +260,12 @@
         <p class="field-note">“其他”和“一次性”是固定分类，不能改名或删除；一次性支出只在月底估算时不参与日均放大。其他分类可增删改，已有记录的分类不能直接删除。</p>
         <div id="limit-list" class="limit-list"></div>
         <button type="button" class="ghost-btn small" id="add-category">+ 新增分类</button>
+        <button type="button" class="ghost-btn small" id="apply-recommended-cats">一键套用推荐 11 类分类</button>
       </fieldset>
       <p class="form-msg" id="settings-msg" role="status"></p>
       <button type="submit" class="primary-btn">保存设置</button>
       <button type="button" class="ghost-btn" id="s-reset">重置演示数据</button>
+      <button type="button" class="ghost-btn" id="open-onboarding">查看新手引导</button>
     </form>
   </section>
 
@@ -114,13 +277,62 @@
     <a href="#/settings" data-tab="settings"><span>设置</span></a>
   </nav>
 
-  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <!-- 提示与撤销 Toast -->
+  <div class="toast" id="toast" role="status" aria-live="polite">
+    <span id="toast-text"></span>
+    <button type="button" class="toast-undo" id="toast-undo" hidden>撤销</button>
+  </div>
+
+  <!-- 首次冷启动引导（Onboarding） -->
+  <div class="modal-backdrop" id="onboarding-modal" role="dialog" aria-modal="true" aria-labelledby="ob-title" hidden>
+    <div class="modal-card">
+      <div class="modal-top">
+        <span class="ob-step-tag" id="ob-step-tag">第 1 / 2 步</span>
+        <button type="button" class="ob-skip" id="ob-skip">跳过</button>
+      </div>
+
+      <div id="ob-step-1">
+        <h2 id="ob-title">欢迎使用 Budget Buddy</h2>
+        <p class="ob-desc">帮你看懂<strong>真正能花的钱</strong>，在超支发生前提前察觉风险。</p>
+        <ul class="ob-highlights">
+          <li><strong>可支配金额</strong>：先扣掉固定支出与应急预留，避免误以为余额都能花。</li>
+          <li><strong>日均可用额度</strong>：自动换算“今天起每天还能花多少”。</li>
+          <li><strong>记账前预警</strong>：输入金额即刻预览预算变化，消费更有底。</li>
+        </ul>
+        <div class="ob-actions">
+          <button type="button" class="primary-btn" id="ob-next">开始设置我的预算</button>
+          <button type="button" class="ghost-btn" id="ob-demo">加载演示数据快速体验</button>
+        </div>
+      </div>
+
+      <div id="ob-step-2" hidden>
+        <h2>设定你的本月预算</h2>
+        <p class="ob-desc">随时可在“设置”页修改，数据仅保存在当前浏览器。</p>
+        <div class="form">
+          <label>月度生活费（元）
+            <input id="ob-income" type="number" step="1" min="0" value="1500">
+          </label>
+          <label>尚未支付的固定支出（如话费、月卡）
+            <input id="ob-fixed" type="number" step="1" min="0" value="200">
+          </label>
+          <label>应急预留（元）
+            <input id="ob-reserve" type="number" step="1" min="0" value="100">
+          </label>
+        </div>
+        <div class="ob-preview" id="ob-preview"></div>
+        <div class="ob-actions-row">
+          <button type="button" class="ghost-btn" id="ob-back">上一步</button>
+          <button type="button" class="primary-btn" id="ob-finish">完成并开始使用</button>
+        </div>
+      </div>
+    </div>
+  </div>
 </div>
 
 <!-- 按依赖顺序加载：storage → expenses → budget → app -->
-<script src="js/storage.js"></script>
-<script src="js/expenses.js"></script>
-<script src="js/budget.js"></script>
-<script src="js/app.js"></script>
+<script src="js/storage.js?v=20261225-3"></script>
+<script src="js/expenses.js?v=20261225-5"></script>
+<script src="js/budget.js?v=20261225-3"></script>
+<script src="js/app.js?v=20261225-3"></script>
 </body>
 </html>
