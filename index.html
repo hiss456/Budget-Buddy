@@ -82,7 +82,8 @@
     <ul class="progress-list" id="analysis-list"></ul>
     <h2 class="section-title">月底估算</h2>
     <div class="card" id="forecast-box"><span class="label">按目前的花法</span><strong id="forecast-text">—</strong><p class="forecast-note" id="forecast-note" hidden></p></div>
-    <p class="hint-block">估算按已过去天数的平均支出推算；如果有一次性大额支出把数字拉高，下面会单独提示。仅供参考，不是承诺。</p>
+    <div class="risk-box" id="analysis-risk" role="status" hidden></div>
+    <p class="hint-block">仅将日常支出按已过去天数平均推算，一次性支出只计入一次；若日常支出中有大额消费拉高估算，也会在下方提示。其他统计仍包含全部支出，估算仅供参考。</p>
   </section>
 
   <!-- ============ 设置页 ============ -->
@@ -95,7 +96,7 @@
       <label>分类提醒阈值（%）<input id="s-threshold" type="number" step="1" min="1" max="100"></label>
       <fieldset class="limit-fieldset">
         <legend>分类与分类预算</legend>
-        <p class="field-note">分类可以自己增删改；“其他”是兜底分类，不能删除。删掉仍有记录的分类会被拦住。</p>
+        <p class="field-note">“其他”和“一次性”是固定分类，不能改名或删除；一次性支出只在月底估算时不参与日均放大。其他分类可增删改，已有记录的分类不能直接删除。</p>
         <div id="limit-list" class="limit-list"></div>
         <button type="button" class="ghost-btn small" id="add-category">+ 新增分类</button>
       </fieldset>

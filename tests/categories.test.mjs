@@ -25,11 +25,12 @@ for (const f of ["js/storage.js", "js/expenses.js", "js/budget.js"]) {
 
 const { Storage, Expenses, Budget } = ctx;
 const fails = [];
-const ok = (cond, label) => { if (!cond) fails.push(label); };
+let assertions = 0;
+const ok = (cond, label) => { assertions++; if (!cond) fails.push(label); };
 
 // 1. 默认分类来自 DEFAULT_CATEGORIES
 let s = Storage.loadSettings();
-ok(Array.isArray(s.categories) && s.categories.length === 5, "默认 5 个分类");
+ok(Array.isArray(s.categories) && s.categories.length === 6, "默认 6 个分类");
 ok(s.categories[0].name === "餐饮" && s.categories[0].limit === 700, "默认餐饮 700");
 
 // 2. 旧格式迁移：categoryLimits -> categories
@@ -38,7 +39,7 @@ ctx.localStorage.setItem(Storage.KEYS.settings, JSON.stringify({
 }));
 s = Storage.loadSettings();
 ok(s.monthlyIncome === 2000, "迁移保留生活费");
-ok(s.categories.length === 3, "迁移出 餐饮/交通/其他 共 3 个，实得 " + s.categories.map(c => c.name));
+ok(s.categories.length === 4, "迁移补齐 餐饮/交通/其他/一次性，实得 " + s.categories.map(c => c.name));
 ok(s.categories[2].name === "其他", "迁移后补上兜底分类");
 ok(s.categories[0].limit === 500, "迁移保留预算");
 
@@ -47,7 +48,7 @@ const dirty = Storage.sanitizeCategories([
   { name: " 宠物 ", limit: 50 }, { name: "宠物", limit: 20 }, { name: "", limit: 9 },
   { name: "一二三四五六七八九十", limit: 1 }, { name: "其他", limit: 0 },
 ]);
-ok(dirty.length === 3, "去重去空后 3 个，实得 " + dirty.length);
+ok(dirty.length === 4, "去重去空并补齐固定分类后 4 个，实得 " + dirty.length);
 ok(dirty[0].name === "宠物" && dirty[0].limit === 50, "保留第一个同名项");
 ok(dirty[1].name === "一二三四五六七八", "名字截断到 8 字");
 
@@ -118,20 +119,138 @@ const leanSettings = {
 };
 const leanSummary = Budget.calcSummary(leanSettings, [{ id: "x", amount: 400, category: "餐饮", date: "2026-10-02", note: "" }], day5);
 const leanRisks = Budget.calcRisk(leanSummary, [], 80);
-const forecastRisk = leanRisks.filter((r) => r.text.indexOf("月底预计花") !== -1)[0];
-ok(!!forecastRisk && /月底预计花 2480\.00 元，超出生活费 1480\.00 元/.test(forecastRisk.text),
-  "按速度会超支时给出超前预警，实得：" + (forecastRisk || {}).text);
+const leanForecastRisk = leanRisks.filter((r) => r.type === "forecast")[0];
+ok(!!leanForecastRisk && /月底总支出约 2480\.00 元/.test(leanForecastRisk.text) && /超过月度生活费 1000\.00 元/.test(leanForecastRisk.text),
+  "按速度会超支时给出超前预警，实得：" + (leanForecastRisk || {}).text);
 
 const overLean = Budget.calcSummary(leanSettings, [{ id: "y", amount: 1200, category: "餐饮", date: "2026-10-02", note: "" }], day5);
 const overLeanRisks = Budget.calcRisk(overLean, [], 80);
-ok(!overLeanRisks.some((r) => r.text.indexOf("月底预计花") !== -1), "已经超支时不再叠加超前预警");
+ok(!overLeanRisks.some((r) => r.type === "forecast"), "已经超支时不再叠加超前预警");
 
 // 8. 删除仍有记录的分类：计数正确
 ok(Expenses.countByCategory(records, "餐饮") === 1, "分类记录计数");
 ok(Expenses.countByCategory(records, "旅游") === 0, "无记录分类计数为 0");
 
+// 8. P0 闭环：新增、编辑、删除、持久化、三笔样例的手算核对
+Expenses.setCategories(["餐饮", "交通", "购物", "其他"]);
+const first = Expenses.add([], { amount: 25.5, category: "餐饮", date: "2026-10-28" }, today);
+const edited = Expenses.update(first, first[0].id, { amount: 30, category: "餐饮", date: "2026-10-28" }, today);
+ok(edited.length === 1 && edited[0].amount === 30 && edited[0].id === first[0].id, "编辑只更新原记录");
+ok(first[0].amount === 25.5, "编辑不修改原数组");
+ok(Expenses.remove(edited, first[0].id).length === 0, "删除后记录列表为空");
+ok(Storage.saveExpenses(edited) && Storage.loadExpenses()[0].amount === 30, "持久化后重新读取仍为编辑后的金额");
+const three = [
+  { id: "meal", amount: 18, category: "餐饮", date: "2026-10-27" },
+  { id: "bus", amount: 6, category: "交通", date: "2026-10-28" },
+  { id: "shop", amount: 89, category: "购物", date: "2026-10-29" },
+];
+const threeSummary = Budget.calcSummary(Storage.DEFAULT_SETTINGS, three, today);
+const threeCats = Budget.calcCategory(Storage.DEFAULT_SETTINGS, three, today);
+ok(threeSummary.totalSpent === 113 && threeSummary.remaining === 1387 && threeSummary.disposable === 1087,
+  "三笔记录手算：支出113、剩余1387、可支配1087");
+ok(threeCats[0].spent === 18 && threeCats[1].spent === 6 && threeCats[2].spent === 89,
+  "三笔不同分类的金额分别归属正确");
+ok(Budget.calcForecast(threeSummary).projected === 120.79, "按10月29日估算月底支出120.79");
+
+// 9. P0 金额、日期和 ID 的边界
+for (const amount of ["", "  ", "abc", 0, -1, 100001]) {
+  let error = "";
+  try { Expenses.add([], { amount, category: "餐饮", date: "2026-10-28" }, today); }
+  catch (err) { error = err.message; }
+  ok(Boolean(error), "不合法金额被拦截：" + JSON.stringify(amount));
+}
+let futureError = "";
+try { Expenses.add([], { amount: 1, category: "餐饮", date: "2026-10-30" }, today); }
+catch (err) { futureError = err.message; }
+ok(futureError === "日期不能是未来", "隔日日期不能在当天上午混入记录");
+let unique = [];
+for (let i = 0; i < 80; i++) {
+  unique = Expenses.add(unique, { amount: 1, category: "餐饮", date: "2026-10-28" }, today);
+}
+ok(new Set(unique.map(item => item.id)).size === unique.length, "同一时段连续记账 ID 不重复");
+
+// 10. 存储边界：旧版最多十类的设置迁移后不丢分类；超限时保留固定分类
+const oldFull = Storage.sanitizeCategories(Array.from({ length: 9 }, (_, i) => ({ name: "自定义" + i, limit: 10 })).concat([{ name: "其他", limit: 20 }]));
+ok(oldFull.length === 11 && oldFull.some(c => c.name === "自定义8") && oldFull.some(c => c.name === "一次性"),
+  "旧版十类迁移到十一类不丢分类");
+const full = Storage.sanitizeCategories(Array.from({ length: 11 }, (_, i) => ({ name: "自定义" + i, limit: 10 })));
+ok(full.length === 11 && full.some(c => c.name === "其他") && full.some(c => c.name === "一次性"),
+  "超限时保留两个固定分类");
+ctx.localStorage.setItem(Storage.KEYS.settings, JSON.stringify({
+  monthlyIncome: -50, unpaidFixedExpenses: null, reserve: -1, alertThreshold: 101,
+  categories: [{ name: "购物", limit: -5 }],
+}));
+const repaired = Storage.loadSettings();
+ok(repaired.monthlyIncome === 1500 && repaired.unpaidFixedExpenses === 200 &&
+   repaired.reserve === 100 && repaired.alertThreshold === 80, "损坏的设置数字回退默认值");
+ok(repaired.categories[0].limit === 0 && repaired.categories[1].name === "其他" && repaired.categories[2].name === "一次性", "损坏的分类预算被清洗且固定分类存在");
+ctx.localStorage.setItem(Storage.KEYS.expenses, JSON.stringify([
+  { id: "valid", amount: 25.5, category: "餐饮", date: "2026-10-28" },
+  { id: "invalid-date", amount: 10, category: "餐饮", date: "2026-02-31" },
+  { id: "invalid-amount", amount: -4, category: "餐饮", date: "2026-10-28" },
+  { amount: 10, category: "餐饮", date: "2026-10-28" },
+]));
+ok(Storage.loadExpenses().length === 1, "损坏的本地记录不参与统计");
+ok(Storage.reset() === true, "重置演示数据报告写入成功");
+const demo = Storage.loadExpenses();
+const now = new Date();
+const todayKey = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, "0"), String(now.getDate()).padStart(2, "0")].join("-");
+ok(demo.length === 4 && demo.every(item => item.date.slice(0, 7) === todayKey.slice(0, 7) && item.date <= todayKey),
+  "演示记录均在本月且不晚于今天");
+
+// 11. 预测和跨月汇总
+const invalidForecast = Budget.calcForecast({ count: 1, totalSpent: 25, daysElapsed: 32, daysInMonth: 30 });
+ok(!invalidForecast.ok && /异常/.test(invalidForecast.reason), "异常天数不生成预测");
+const noForecast = Budget.calcForecast({ count: 0, totalSpent: 0, daysElapsed: 6, daysInMonth: 30 });
+ok(!noForecast.ok, "无消费时不生成预测");
+const previousMonth = Budget.calcSummary(settings, [{ id: "prior", amount: 99, category: "餐饮", date: "2026-09-30" }], today);
+ok(previousMonth.totalSpent === 0 && previousMonth.disposable === 1200, "跨月记录不进入本月金额");
+
+// 12. 一次性支出仍计入所有实际账目及分类图表，但只在预测里加一次
+const forecastDay = new Date("2026-11-06T12:00:00");
+const forecastSettings = {
+  monthlyIncome: 1500, unpaidFixedExpenses: 200, reserve: 100, alertThreshold: 80,
+  categories: Storage.DEFAULT_CATEGORIES,
+};
+const forecastRecords = [
+  { id: "daily", amount: 300, category: "餐饮", date: "2026-11-04" },
+  { id: "once", amount: 500, category: "一次性", date: "2026-11-05" },
+  { id: "old-once", amount: 900, category: "一次性", date: "2026-10-30" },
+];
+const onceSummary = Budget.calcSummary(forecastSettings, forecastRecords, forecastDay);
+const onceCats = Budget.calcCategory(forecastSettings, forecastRecords, forecastDay);
+const onceForecast = Budget.calcForecast(onceSummary);
+ok(onceSummary.totalSpent === 800 && onceSummary.remaining === 700 && onceSummary.disposable === 400,
+  "一次性计入本月支出、预算剩余和可支配金额");
+ok(onceSummary.regularSpent === 300 && onceSummary.oneTimeSpent === 500 && onceSummary.regularCount === 1,
+  "月底估算仅提取本月的日常支出与一次性支出");
+ok(onceCats.length === 6 && onceCats[5].name === "一次性" && onceCats[5].spent === 500 && onceCats[5].rate === null,
+  "一次性仍出现在分类统计且无预算时不除零");
+ok(onceForecast.ok && onceForecast.projected === 2000 && onceForecast.rest === 1200,
+  "月底估算 = 300/6*30 + 500 = 2000，后续约花1200");
+const forecastRisk = Budget.calcRisk(onceSummary, onceCats, forecastSettings.alertThreshold)
+  .filter(item => item.type === "forecast");
+ok(forecastRisk.length === 1 && /2000\.00/.test(forecastRisk[0].text) && /1500\.00/.test(forecastRisk[0].text),
+  "预计超出生活费时给出有依据的提醒");
+const exactSettings = { ...forecastSettings, monthlyIncome: 2000 };
+const exactSummary = Budget.calcSummary(exactSettings, forecastRecords, forecastDay);
+ok(!Budget.calcRisk(exactSummary, Budget.calcCategory(exactSettings, forecastRecords, forecastDay), 80)
+  .some(item => item.type === "forecast"), "估算恰好等于生活费时不提醒");
+const earlySummary = Budget.calcSummary(forecastSettings, forecastRecords, new Date("2026-11-02T12:00:00"));
+ok(!Budget.calcForecast(earlySummary).ok && !Budget.calcRisk(earlySummary, onceCats, 80).some(item => item.type === "forecast"),
+  "月初数据不足时不出现预测超额提醒");
+const onlyOnce = Budget.calcSummary(forecastSettings, forecastRecords.filter(item => item.category === "一次性"), forecastDay);
+ok(!Budget.calcForecast(onlyOnce).ok && Budget.calcCategory(forecastSettings, forecastRecords.filter(item => item.category === "一次性"), forecastDay)[5].spent === 500,
+  "只有一次性记录时不误称已有日常平均，但分类统计照常展示");
+Expenses.setCategories(Storage.loadSettings().categories.map(c => c.name));
+const withOnce = Expenses.add([], { amount: 99, category: "一次性", date: "2026-11-05" }, forecastDay);
+ok(withOnce.length === 1 && withOnce[0].category === "一次性", "一次性可从记账类别中选择");
+const changedOnce = Expenses.update(withOnce, withOnce[0].id, { amount: 109, category: "一次性", date: "2026-11-05" }, forecastDay);
+ok(Budget.calcSummary(forecastSettings, changedOnce, forecastDay).oneTimeSpent === 109,
+  "编辑一次性金额后参与总支出且不加入日均");
+
 if (fails.length) {
   console.log("FAIL:\n- " + fails.join("\n- "));
   process.exit(1);
 }
-console.log("ALL PASS (" + 27 + " assertions)");
+console.log("ALL PASS (" + assertions + " assertions)");
