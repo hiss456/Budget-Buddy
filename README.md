@@ -8,17 +8,37 @@
 - 在线预览：`https://hiss456.github.io/Budget-Buddy/`（开启 GitHub Pages 后访问）
 - 项目报告与文档：见 `docs/` 目录
 
-## 本地运行
+## 系统基本配置与运行环境
 
-**必须通过本地 HTTP 服务打开，不要双击 `index.html`**（`file://` 协议下 `localStorage` 行为不一致，“刷新后数据仍在”这条验收会失效）。
+本项目为**纯前端零依赖静态 Web 应用**，无需配置后端服务、数据库、API Key 或 `.env` 环境变量。
 
-```bash
-# 在仓库根目录执行
-python -m http.server 8000
-# Windows 若 python 命令不可用，可改用：
-py -m http.server 8000
-# 浏览器访问 http://localhost:8000
-```
+| 配置项 | 说明 |
+| --- | --- |
+| **操作系统** | Windows 10/11、macOS、Linux 均可（跨平台） |
+| **推荐浏览器** | Chrome 或 Microsoft Edge 最新版（完整支持全部交互及原生 Web Speech API 语音记账；Firefox / Safari 可正常使用除语音外的全部功能，语音按钮会自动降级提示） |
+| **本地静态服务（任选其一）** | Python 3.x（内置 `http.server`，无需 `pip install`）；或 VS Code + Live Server 插件；或任意静态文件服务器 |
+| **单元测试环境（可选）** | Node.js 18+（**仅用于运行** `node tests/categories.test.mjs` 逻辑自测，运行网页本身不需要 Node.js） |
+| **端口与网络** | 默认本地端口 `8000`（可在启动命令中替换为任意空闲端口），全程支持离线运行（语音识别依赖浏览器自身服务） |
+| **数据存储** | 浏览器 `localStorage` 本地持久化（无外部数据库），按浏览器和访问来源隔离 |
+
+### 助教快速启动与验收（约 1 分钟）
+
+1. **启动本地服务**（在 `budget-buddy` 目录打开终端执行）：
+   ```bash
+   python -m http.server 8000
+   # Windows 若 python 不可用，可改用：py -m http.server 8000
+   ```
+   （也可在 VS Code 中右键 `index.html` 选择 `Open with Live Server`）
+2. **浏览器访问**：打开 `http://localhost:8000`（**切勿直接双击 `index.html` 用 `file://` 打开**，否则 `localStorage` 持久化可能异常）。
+3. **加载演示数据体验**：
+   - 首次打开会自动弹出 2 步冷启动引导，直接点击 **“加载演示数据快速体验”** 即可载入本月样例账单（或在设置页点击“重置演示数据”）。
+   - 推荐依次体验：首页“一句话/语音极速记账” → 首页“买前冷静器与 24 小时冷静清单” → 记账页“记账前即时预览 / 搜索筛选 / 5 秒撤销” → 分析页“月份切换 / 环比对比 / SVG 图表” → 设置页“深色模式 / 大字号 / 11 类自定义分类”。
+4. **运行逻辑自测（可选）**：
+   ```bash
+   node tests/categories.test.mjs   # 期望输出 ALL PASS (100 assertions)
+   ```
+
+## 本地运行补充
 
 手机真机测试：手机和电脑连同一个 Wi-Fi，访问 `http://<电脑局域网IP>:8000`。
 
